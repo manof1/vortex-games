@@ -145,6 +145,44 @@ function devApiPlugin() {
             return;
           }
         }
+        if (url.pathname === '/api/games') {
+          try {
+            const gamesHandler = (await import('./api/games.ts')).default;
+            const query = Object.fromEntries(url.searchParams.entries());
+            const vercelReq = {
+              method: req.method,
+              query,
+              headers: req.headers
+            };
+            const vercelRes = {
+              status(code: number) {
+                res.statusCode = code;
+                return this;
+              },
+              setHeader(name: string, value: string) {
+                res.setHeader(name, value);
+                return this;
+              },
+              json(data: any) {
+                if (!res.getHeader('Content-Type')) {
+                  res.setHeader('Content-Type', 'application/json');
+                }
+                res.end(JSON.stringify(data));
+              },
+              end() {
+                res.end();
+              }
+            };
+            await gamesHandler(vercelReq, vercelRes);
+            return;
+          } catch (err: any) {
+            console.error('Error in dev /api/games middleware:', err);
+            res.statusCode = 500;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ error: err.message }));
+            return;
+          }
+        }
         next();
       });
     }
