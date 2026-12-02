@@ -59,13 +59,16 @@ export const Footer: React.FC = () => {
               href="/"
               onClick={handleGoHome}
               className="flex items-center gap-2.5 group cursor-pointer inline-flex"
-              title="VORTEX GAMES - Página Inicial"
+              title="BOX161 TORRENT - Página Inicial"
             >
-              <div className="w-8 h-8 rounded-lg bg-cyan-500 group-hover:bg-cyan-400 flex items-center justify-center text-slate-950 transition-colors">
+              <div className="w-8 h-8 rounded-lg bg-blue-600 group-hover:bg-blue-500 flex items-center justify-center text-white transition-colors">
                 <Gamepad2 className="w-5 h-5" />
               </div>
-              <span className="text-lg font-black text-slate-900 dark:text-white font-display group-hover:text-cyan-400 transition-colors">
-                VORTEX<span className="text-cyan-500">GAMES</span>
+              <span className="inline-flex items-center gap-1.5 text-lg font-black font-display tracking-wider">
+                <span className="text-blue-600 dark:text-blue-500">BOX161</span>
+                <span className="px-1.5 py-0.5 rounded-md bg-white text-black border border-slate-300 dark:border-transparent shadow-sm text-[0.86em] tracking-widest">
+                  TORRENT
+                </span>
               </span>
             </a>
             <p className="text-slate-600 dark:text-slate-400 text-xs leading-relaxed">
@@ -174,13 +177,13 @@ export const Footer: React.FC = () => {
             Aviso Legal e Notificação DMCA
           </p>
           <p className="text-black dark:text-slate-200 font-medium leading-relaxed">
-            O VortexGames funciona exclusivamente como um indexador e catálogo de metadados da cultura gamer via IGDB. Nenhum arquivo binário ou imagem de disco com direitos autorais está hospedado em nossos servidores. O compartilhamento de arquivos P2P (Peer-to-Peer) é de responsabilidade exclusiva dos usuários da rede BitTorrent. Recomendamos apoiar os desenvolvedores e criadores comprando os jogos oficiais na Steam, GOG ou Epic Games Store quando puder.
+            O BOX161 TORRENT funciona exclusivamente como um indexador e catálogo de metadados da cultura gamer via IGDB. Nenhum arquivo binário ou imagem de disco com direitos autorais está hospedado em nossos servidores. O compartilhamento de arquivos P2P (Peer-to-Peer) é de responsabilidade exclusiva dos usuários da rede BitTorrent. Recomendamos apoiar os desenvolvedores e criadores comprando os jogos oficiais na Steam, GOG ou Epic Games Store quando puder.
           </p>
         </div>
 
         {/* Copyright */}
         <div className="pt-4 border-t border-slate-800/80 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
-          <p>© 2026 VortexGames. Todos os direitos reservados aos respectivos estúdios.</p>
+          <p>© 2026 BOX161 TORRENT. Todos os direitos reservados aos respectivos estúdios.</p>
           <p className="flex items-center gap-1">
             Desenvolvido para máxima velocidade e experiência gamer.
           </p>
