@@ -267,19 +267,21 @@ export const Header: React.FC = () => {
               href="/"
               onClick={handleGoHome}
               className="flex items-center gap-3 cursor-pointer group"
-              title="VORTEX GAMES - Página Inicial (Torrents • Repacks • IGDB)"
+              title="BOX161 TORRENT - Página Inicial (Torrents • Repacks • IGDB)"
             >
-              <div className="relative flex items-center justify-center w-11 h-11 rounded-xl bg-gradient-to-br from-cyan-500 via-blue-600 to-indigo-600 p-0.5 shadow-lg shadow-cyan-500/20 group-hover:shadow-cyan-500/40 transition-all duration-300">
+              <div className="relative flex items-center justify-center w-11 h-11 rounded-xl bg-gradient-to-br from-blue-500 via-blue-600 to-indigo-700 p-0.5 shadow-lg shadow-blue-500/20 group-hover:shadow-blue-500/40 transition-all duration-300">
                 <div className="w-full h-full bg-slate-950 rounded-[10px] flex items-center justify-center">
-                  <Gamepad2 className="w-6 h-6 text-cyan-400 group-hover:scale-110 transition-transform duration-300" />
+                  <Gamepad2 className="w-6 h-6 text-blue-400 group-hover:scale-110 transition-transform duration-300" />
                 </div>
-                <div className="absolute -top-1 -right-1 w-3 h-3 bg-cyan-400 rounded-full animate-ping" />
               </div>
               <div>
-                <span className="text-2xl font-black tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-cyan-500 via-sky-400 to-indigo-500 font-display">
-                  VORTEX<span className="text-slate-900 dark:text-white">GAMES</span>
+                <span className="inline-flex items-center gap-1.5 text-xl sm:text-2xl font-black tracking-wider font-display leading-none">
+                  <span className="text-blue-600 dark:text-blue-500">BOX161</span>
+                  <span className="px-2 py-0.5 rounded-md bg-white text-black border border-slate-300 dark:border-transparent shadow-sm text-[0.86em] tracking-widest">
+                    TORRENT
+                  </span>
                 </span>
-                <span className="block text-[10px] uppercase font-bold tracking-widest text-cyan-600 dark:text-cyan-400/80">
+                <span className="block text-[10px] uppercase font-bold tracking-widest text-blue-600 dark:text-blue-400/85 mt-1">
                   Torrents • Repacks • IGDB
                 </span>
               </div>
@@ -406,7 +408,7 @@ export const Header: React.FC = () => {
                     <div className="flex items-center gap-2">
                       <Trophy className="w-4 h-4 text-amber-500 fill-amber-400" />
                       <span className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white">
-                        TOP Rankings Vortex
+                        TOP Rankings BOX161
                       </span>
                     </div>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
