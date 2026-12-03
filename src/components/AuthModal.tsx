@@ -152,7 +152,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onClose, initialMode }) =>
               <Lock className="w-7 h-7" />
             </div>
             <h3 className="text-2xl font-black font-display text-slate-900 dark:text-white">
-              Área de Membros Vortex Games
+              Área de Membros BOX161 TORRENT
             </h3>
             <p className="text-xs text-slate-600 dark:text-slate-400 max-w-sm mx-auto">
               Entre com sua conta no computador ou celular para liberar downloads imediatos e manter seus favoritos sempre sincronizados.

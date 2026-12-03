@@ -39,7 +39,7 @@ export class GlobalErrorBoundary extends Component<Props, State> {
             </div>
             
             <h2 className="text-xl font-bold font-display text-white">
-              Recuperação do Sistema Vortex
+              Recuperação do Sistema BOX161
             </h2>
             
             <p className="text-xs text-slate-300 leading-relaxed">

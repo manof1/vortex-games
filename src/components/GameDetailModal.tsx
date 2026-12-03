@@ -39,12 +39,14 @@ import {
   Wrench,
   Shield,
   FolderArchive,
-  RefreshCw
+  RefreshCw,
+  Play
 } from 'lucide-react';
 import { Game, LibraryStatus, GameLocalization } from '../types';
 import { useGame } from '../context/GameContext';
 import { generatePcGamingWikiLocalizations, getPcGamingWikiUrl } from '../utils/localizationGenerator';
 import { SourceScannerModal } from './SourceScannerModal';
+import { DosGamesPlayer } from './DosGamesPlayer';
 import { generateGithubGamePayload } from '../services/sourceScannerService';
 import { TorrentHealthBadge } from './TorrentHealthBadge';
 import { sanitizeMagnetLink } from '../utils/magnetUtils';
@@ -116,6 +118,11 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
   const [isScannerOpen, setIsScannerOpen] = useState(false);
   const [copiedGithubPayload, setCopiedGithubPayload] = useState(false);
+  const [isDosPlayerOpen, setIsDosPlayerOpen] = useState(false);
+
+  useEffect(() => {
+    setIsDosPlayerOpen(false);
+  }, [game?.id]);
 
   // Controle de link permanente e compartilhamento direto (/game/:slug/:tab)
   const [copiedShareLink, setCopiedShareLink] = useState(false);
@@ -197,6 +204,29 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
     game.id.startsWith('dos-') ||
     (game.platform || '').toLowerCase() === 'ms-dos' ||
     cleanDownloadLinks.some(l => l.format === 'dos_play' || l.format === 'dos_zip' || l.platform === 'MS-DOS');
+  const dosPlayLink = cleanDownloadLinks.find(l => l.format === 'dos_play');
+  const dosSlug = React.useMemo(() => {
+    if (dosPlayLink?.url) {
+      const match = dosPlayLink.url.match(/^https:\/\/dos\.games\/([a-z0-9-]+)\/play/i);
+      if (match?.[1]) return match[1].toLowerCase();
+    }
+    if (game.id.startsWith('dos-')) {
+      return game.id.replace(/^dos-/, '').toLowerCase();
+    }
+    return '';
+  }, [dosPlayLink?.url, game.id]);
+
+  const launchDosPlayerInline = () => {
+    if (!dosSlug) return;
+    setIsDosPlayerOpen(true);
+    incrementDownload(game.id);
+    setTimeout(() => {
+      document.getElementById('dos-inline-player-container')?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center'
+      });
+    }, 80);
+  };
   const hasMegaUpLink = cleanDownloadLinks.some(l => (l.hostName || '').toLowerCase().includes('megaup'));
   const megaUpPartsCount = cleanDownloadLinks.filter(l => (l.hostName || '').toLowerCase().includes('megaup')).length;
   const isDirectRelease =
@@ -329,7 +359,7 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
   };
 
   return (
-    <div className="w-full max-w-[1550px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5 animate-fadeIn">
+    <div className="w-full max-w-[1640px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-[184px] py-6 space-y-5 animate-fadeIn">
       {/* Traditional Site Header & Return Bar com Botão Compartilhar e URL Direta */}
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800/80">
         <div className="flex items-center gap-3">
@@ -1055,6 +1085,18 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
                   </div>
                 )}
 
+                {/* INLINE MS-DOS EMULATOR PLAYER (INSIDE SITE DARK PANEL) */}
+                {isDosRelease && dosSlug && isDosPlayerOpen && (
+                  <div id="dos-inline-player-container" className="scroll-mt-24">
+                    <DosGamesPlayer
+                      slug={dosSlug}
+                      gameTitle={game.title}
+                      externalPlayUrl={dosPlayLink?.url}
+                      onClose={() => setIsDosPlayerOpen(false)}
+                    />
+                  </div>
+                )}
+
                 {/* DOWNLOAD CARDS GRID */}
                 {selectedPlatformTab !== 'EMULATORS' && isHydratingLinks ? (
                   <div className="p-6 rounded-2xl bg-slate-950/70 border border-cyan-500/30 flex items-center justify-center gap-3 text-sm text-cyan-300 font-bold">
@@ -1207,16 +1249,18 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
 
                               <div className="flex items-center gap-2 pt-2">
                                 {isPlayOnline ? (
-                                  <a
-                                    href={link.url}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    onClick={() => incrementDownload(game.id)}
+                                  <button
+                                    type="button"
+                                    onClick={launchDosPlayerInline}
                                     className="flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-xl font-black text-xs bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-slate-950 shadow-md shadow-amber-500/30 transition-all transform hover:scale-[1.02] cursor-pointer"
                                   >
-                                    <ExternalLink className="w-4 h-4 stroke-[2.5]" />
-                                    <span>Jogar Agora no Navegador (dos.games)</span>
-                                  </a>
+                                    <Play className="w-4 h-4 fill-slate-950" />
+                                    <span>
+                                      {isDosPlayerOpen
+                                        ? 'Rodando Agora Acima (Emulador no Site)'
+                                        : 'Jogar Agora Aqui no Site (MS-DOS)'}
+                                    </span>
+                                  </button>
                                 ) : (
                                   <button
                                     type="button"
@@ -1226,6 +1270,19 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
                                     <Download className="w-4 h-4 stroke-[2.5]" />
                                     <span>Baixar Pacote .ZIP (DOSBox)</span>
                                   </button>
+                                )}
+
+                                {isPlayOnline && (
+                                  <a
+                                    href={link.url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    onClick={() => incrementDownload(game.id)}
+                                    className="p-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 hover:text-amber-200 border border-slate-700 transition-all shrink-0 cursor-pointer"
+                                    title="Abrir em nova aba no dos.games"
+                                  >
+                                    <ExternalLink className="w-4 h-4" />
+                                  </a>
                                 )}
 
                                 <button

@@ -33,7 +33,7 @@ export const INITIAL_NOTIFICATIONS: SiteNotification[] = [
   },
   {
     id: 'notif-4',
-    title: 'Aviso da Comunidade Vortex',
+    title: 'Aviso da Comunidade BOX161',
     message: 'Lembrete: verifique sempre se tem o DirectX e os pacotes Visual C++ Redistributable 2015-2022 instalados em seu PC!',
     type: 'announcement',
     timestamp: 'Há 5 dias',

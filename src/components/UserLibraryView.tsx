@@ -69,7 +69,7 @@ export const UserLibraryView: React.FC<UserLibraryViewProps> = ({ onClose }) => 
     if (magnet) {
       incrementDownload(game.id);
       const cleanUrl = magnet.url.startsWith('magnet:')
-        ? sanitizeMagnetLink(magnet.url, `${game.title} [${game.repackInfo?.repacker || 'Vortex'}]`)
+        ? sanitizeMagnetLink(magnet.url, `${game.title} [${game.repackInfo?.repacker || 'BOX161 TORRENT'}]`)
         : magnet.url;
       window.location.href = cleanUrl;
     } else {

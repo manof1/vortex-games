@@ -67,7 +67,7 @@ export const GAMER_UTILITIES: UtilityItem[] = [
     downloadUrl: 'https://www.qbittorrent.org/download',
     sourceName: 'qBittorrent Official Site',
     size: '34 MB',
-    badge: 'RECOMENDADO VORTEX'
+    badge: 'RECOMENDADO BOX161'
   },
   {
     id: 'sevenzip',

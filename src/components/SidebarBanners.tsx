@@ -47,7 +47,7 @@ export const SidebarBanners: React.FC = () => {
       {/* BANNER LATERAL ESQUERDO (Skyscraper 160x600 - Adsterra) */}
       {showLeft && (
         <aside 
-          className="fixed left-2 top-24 z-30 hidden 2xl:flex flex-col w-[160px] h-[630px] rounded-2xl overflow-hidden bg-white/95 dark:bg-slate-900/95 border border-slate-200 dark:border-slate-800 shadow-xl backdrop-blur-md transition-all animate-fadeIn"
+          className="fixed left-2 top-28 z-30 hidden xl:flex flex-col w-[160px] h-[630px] rounded-2xl overflow-hidden bg-white/95 dark:bg-slate-900/95 border border-slate-200 dark:border-slate-800 shadow-xl backdrop-blur-md transition-all animate-fadeIn"
           aria-label="Espaço de Publicidade Lateral Esquerda"
         >
           {/* Header discreto com aviso e botão fechar */}
@@ -66,12 +66,17 @@ export const SidebarBanners: React.FC = () => {
           </div>
 
           {/* ÁREA DO ANÚNCIO ADSTERRA (160x600) */}
-          <div className="w-[160px] h-[600px] flex items-center justify-center bg-slate-950/20 overflow-hidden">
+          <div className="relative w-[160px] h-[600px] flex items-center justify-center bg-slate-950/90 overflow-hidden">
+            <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-3 pointer-events-none select-none z-0">
+              <span className="text-[10px] uppercase tracking-widest font-bold text-slate-500">Espaço Parceiro</span>
+              <span className="text-xs font-bold text-slate-400 mt-1">BOX161 TORRENT</span>
+            </div>
             <iframe
               title="Adsterra Ad Left"
               srcDoc={ADSTERRA_IFRAME_DOC}
               width="160"
               height="600"
+              className="relative z-10"
               style={{ border: 'none', overflow: 'hidden' }}
               scrolling="no"
               loading="lazy"
@@ -84,7 +89,7 @@ export const SidebarBanners: React.FC = () => {
       {/* BANNER LATERAL DIREITO (Skyscraper 160x600 - Adsterra) */}
       {showRight && (
         <aside 
-          className="fixed right-2 top-24 z-30 hidden 2xl:flex flex-col w-[160px] h-[630px] rounded-2xl overflow-hidden bg-white/95 dark:bg-slate-900/95 border border-slate-200 dark:border-slate-800 shadow-xl backdrop-blur-md transition-all animate-fadeIn"
+          className="fixed right-2 top-28 z-30 hidden xl:flex flex-col w-[160px] h-[630px] rounded-2xl overflow-hidden bg-white/95 dark:bg-slate-900/95 border border-slate-200 dark:border-slate-800 shadow-xl backdrop-blur-md transition-all animate-fadeIn"
           aria-label="Espaço de Publicidade Lateral Direita"
         >
           {/* Header discreto com aviso e botão fechar */}
@@ -103,12 +108,17 @@ export const SidebarBanners: React.FC = () => {
           </div>
 
           {/* ÁREA DO ANÚNCIO ADSTERRA (160x600) */}
-          <div className="w-[160px] h-[600px] flex items-center justify-center bg-slate-950/20 overflow-hidden">
+          <div className="relative w-[160px] h-[600px] flex items-center justify-center bg-slate-950/90 overflow-hidden">
+            <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-3 pointer-events-none select-none z-0">
+              <span className="text-[10px] uppercase tracking-widest font-bold text-slate-500">Espaço Parceiro</span>
+              <span className="text-xs font-bold text-slate-400 mt-1">BOX161 TORRENT</span>
+            </div>
             <iframe
               title="Adsterra Ad Right"
               srcDoc={ADSTERRA_IFRAME_DOC}
               width="160"
               height="600"
+              className="relative z-10"
               style={{ border: 'none', overflow: 'hidden' }}
               scrolling="no"
               loading="lazy"

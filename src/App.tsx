@@ -381,10 +381,7 @@ const MainContent: React.FC = () => {
         ) : isUserMenuOpen ? (
           <UserMenuModal onClose={() => setIsUserMenuOpen(false)} />
         ) : (
-          <div 
-            className="w-full max-w-[1550px] mx-auto px-4 sm:px-6 lg:px-8 pt-6"
-            style={{ width: '1550px' }}
-          >
+          <div className="w-full max-w-[1640px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-[184px] pt-6">
             {/* Hero Spotlight (Shown on Homepage & Lançamentos) */}
             {showHero && <HeroBanner />}
 

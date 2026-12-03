@@ -254,7 +254,7 @@ export const CanIRunItModal: React.FC<CanIRunItModalProps> = ({
                       <div>
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-slate-800 text-slate-300">
-                            {selectedGame.repackInfo?.repacker || 'Vortex'}
+                            {selectedGame.repackInfo?.repacker || 'BOX161 TORRENT'}
                           </span>
                           <span className="text-xs text-slate-400 font-bold">
                             {selectedGame.releaseYear}
@@ -286,7 +286,7 @@ export const CanIRunItModal: React.FC<CanIRunItModalProps> = ({
                       )}
                       <div>
                         <span className="text-[10px] uppercase font-black tracking-widest block opacity-80">
-                          Veredito Vortex
+                          Veredito BOX161
                         </span>
                         <span className="text-sm font-black block">
                           {result.title}
@@ -447,7 +447,7 @@ export const CanIRunItModal: React.FC<CanIRunItModalProps> = ({
                   Selecione um Perfil Pronto ou Monte o Seu:
                 </h4>
                 <p className="text-xs text-slate-400">
-                  Defina o computador que você usa para jogar. O Vortex Games salvará sua escolha e indicará automaticamente se os jogos rodam suave.
+                  Defina o computador que você usa para jogar. O BOX161 TORRENT salvará sua escolha e indicará automaticamente se os jogos rodam suave.
                 </p>
               </div>
 

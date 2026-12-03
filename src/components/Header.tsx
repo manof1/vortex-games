@@ -258,8 +258,8 @@ export const Header: React.FC = () => {
 
   return (
     <header className="sticky top-0 z-40 w-full backdrop-blur-xl bg-white/95 dark:bg-slate-950/85 border-b border-slate-200 dark:border-slate-800/80 transition-colors shadow-sm">
-      <div className="w-full max-w-[1550px] mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-20 gap-3 sm:gap-4">
+      <div className="w-full max-w-[1640px] mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="flex items-center justify-between min-h-[88px] py-2 gap-3 sm:gap-4">
           
           {/* Logo & Brand */}
           <div className="flex items-center gap-3">
@@ -289,7 +289,7 @@ export const Header: React.FC = () => {
           </div>
 
           {/* Search bar with Recent Search History Dropdown */}
-          <div ref={searchContainerRef} className="flex-1 max-w-xl mx-2 hidden md:block relative">
+          <div ref={searchContainerRef} className="flex-1 max-w-sm lg:max-w-md xl:max-w-lg mx-2 hidden md:block relative">
             <form onSubmit={handleSearchSubmit}>
               <div className="relative">
                 <input
@@ -382,23 +382,23 @@ export const Header: React.FC = () => {
           </div>
 
           {/* Action buttons */}
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
             
             {/* BOTÃO TOP (RANKING DOS MELHORES JOGOS) */}
             <div ref={topDropdownRef} className="relative">
               <button
                 type="button"
                 onClick={() => setIsTopMenuOpen(prev => !prev)}
-                className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-black transition-all cursor-pointer shadow-sm ${
+                className={`flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-black transition-all cursor-pointer shadow-sm whitespace-nowrap shrink-0 ${
                   filters.sortBy.startsWith('top_')
                     ? 'bg-gradient-to-r from-amber-500 to-yellow-400 text-slate-950 shadow-amber-500/30 ring-2 ring-amber-400 font-extrabold'
                     : 'bg-gradient-to-r from-amber-500/15 via-yellow-500/10 to-amber-500/15 hover:from-amber-500/25 hover:to-yellow-500/25 text-amber-500 dark:text-amber-400 border border-amber-500/30 hover:border-amber-500/50'
                 }`}
                 title="TOP Rankings: Mais Bem Avaliados, Melhores Notas da Crítica, Melhores Notas dos Usuários, Mais Acessados e Mais Baixados"
               >
-                <Trophy className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
+                <Trophy className="w-4 h-4 fill-amber-400 text-amber-500" />
                 <span className="tracking-wide">TOP</span>
-                <ChevronDown className={`w-3 h-3 transition-transform duration-200 ${isTopMenuOpen ? 'rotate-180' : ''}`} />
+                <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${isTopMenuOpen ? 'rotate-180' : ''}`} />
               </button>
 
               {/* Dropdown com as 5 Categorias TOP solicitadas pelo usuário */}
@@ -464,16 +464,16 @@ export const Header: React.FC = () => {
                   setIsConsolesMenuOpen(!isConsolesMenuOpen);
                   setIsTopMenuOpen(false);
                 }}
-                className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
+                className={`flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer border whitespace-nowrap shrink-0 ${
                   filters.platform && filters.platform !== 'all'
                     ? 'bg-purple-600 text-white border-purple-400 shadow-md shadow-purple-600/25 ring-1 ring-purple-300'
                     : 'text-slate-700 dark:text-slate-200 hover:text-purple-600 dark:hover:text-purple-400 bg-slate-100 dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 border-slate-200 dark:border-slate-800'
                 }`}
                 title="Consoles: PlayStation, Nintendo, PKGs, ISOs e Emuladores"
               >
-                <Gamepad2 className="w-3.5 h-3.5 text-purple-400" />
+                <Gamepad2 className="w-4 h-4 text-purple-400" />
                 <span>Consoles</span>
-                <ChevronDown className={`w-3 h-3 text-slate-400 transition-transform duration-200 ${isConsolesMenuOpen ? 'rotate-180' : ''}`} />
+                <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 ${isConsolesMenuOpen ? 'rotate-180' : ''}`} />
               </button>
 
               {isConsolesMenuOpen && (
@@ -613,24 +613,24 @@ export const Header: React.FC = () => {
                   el.scrollIntoView({ behavior: 'smooth' });
                 }
               }}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 hover:text-cyan-600 dark:hover:text-cyan-400 bg-slate-100 dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 transition-all cursor-pointer"
+              className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-200 hover:text-cyan-600 dark:hover:text-cyan-400 bg-slate-100 dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 transition-all cursor-pointer whitespace-nowrap shrink-0"
               title="Acessar todo o Catálogo Completo de Jogos"
             >
-              <Layers className="w-3.5 h-3.5 text-cyan-500" />
+              <Layers className="w-4 h-4 text-cyan-500" />
               <span>{t('header.catalog', 'Catálogo')}</span>
             </button>
 
             {/* BOTÃO MEU PC RODA? (CAN YOU RUN IT) */}
             <button
               onClick={() => openCanIRunIt()}
-              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer shadow-sm border ${
+              className={`flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer shadow-sm border whitespace-nowrap shrink-0 ${
                 isCanIRunItOpen
                   ? 'bg-cyan-500 text-slate-950 border-cyan-400 ring-2 ring-cyan-400/40'
                   : 'text-cyan-600 dark:text-cyan-400 hover:text-cyan-700 dark:hover:text-cyan-300 bg-cyan-500/10 hover:bg-cyan-500/20 border-cyan-500/30 hover:border-cyan-500/50'
               }`}
               title="Testar se o seu computador roda qualquer jogo da biblioteca em 1 clique"
             >
-              <Cpu className={`w-3.5 h-3.5 stroke-[2.5] ${isCanIRunItOpen ? 'text-slate-950' : 'text-cyan-400'}`} />
+              <Cpu className={`w-4 h-4 stroke-[2.5] ${isCanIRunItOpen ? 'text-slate-950' : 'text-cyan-400'}`} />
               <span className="hidden md:inline">Meu PC Roda?</span>
               <span className="md:hidden">PC Roda?</span>
             </button>
@@ -638,28 +638,28 @@ export const Header: React.FC = () => {
             {/* BOTÃO UTILITÁRIOS ESSENCIAIS */}
             <button
               onClick={openUtilities}
-              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer shadow-sm border ${
+              className={`flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer shadow-sm border whitespace-nowrap shrink-0 ${
                 isUtilitiesOpen
                   ? 'bg-emerald-500 text-slate-950 border-emerald-400 ring-2 ring-emerald-400/40'
                   : 'text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/20 border-emerald-500/30 hover:border-emerald-500/50'
               }`}
               title="Baixar Utilitários Essenciais: Visual C++, DirectX, qBittorrent e Drivers"
             >
-              <Wrench className={`w-3.5 h-3.5 stroke-[2.5] ${isUtilitiesOpen ? 'text-slate-950' : 'text-emerald-400'}`} />
+              <Wrench className={`w-4 h-4 stroke-[2.5] ${isUtilitiesOpen ? 'text-slate-950' : 'text-emerald-400'}`} />
               <span className="hidden lg:inline">Utilitários</span>
             </button>
 
             {/* SEÇÃO PEDIR UM JOGO */}
             <button
               onClick={() => setIsGameRequestOpen(true)}
-              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
+              className={`flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer border whitespace-nowrap shrink-0 ${
                 isGameRequestOpen
                   ? 'bg-indigo-500 text-white border-indigo-400 ring-2 ring-indigo-400/40 shadow-sm'
                   : 'text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-white bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 border-indigo-200 dark:border-indigo-800/50'
               }`}
               title="Pedir um jogo que ainda não está no site"
             >
-              <MessageSquarePlus className={`w-3.5 h-3.5 ${isGameRequestOpen ? 'text-white' : 'text-indigo-500'}`} />
+              <MessageSquarePlus className={`w-4 h-4 ${isGameRequestOpen ? 'text-white' : 'text-indigo-500'}`} />
               <span className="hidden sm:inline">{t('header.requestGame', 'Pedir Jogo')}</span>
             </button>
 
@@ -671,22 +671,22 @@ export const Header: React.FC = () => {
                   setIsLibraryOpen(false);
                   setIsUserMenuOpen(true);
                 }}
-                className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-200/80 dark:hover:bg-slate-800/80 text-slate-900 dark:text-slate-100 transition-all group cursor-pointer shadow-sm"
+                className="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-200/80 dark:hover:bg-slate-800/80 text-slate-900 dark:text-slate-100 transition-all group cursor-pointer shadow-sm whitespace-nowrap shrink-0"
                 title="Menu do Usuário: Perfil, Minha Biblioteca e Configurações"
               >
                 <div className="relative">
                   <img 
                     src={userProfile.avatar} 
                     alt={userProfile.name} 
-                    className="w-6 h-6 rounded-lg bg-cyan-950 border border-cyan-400 object-cover group-hover:scale-105 transition-transform" 
+                    className="w-7 h-7 rounded-lg bg-cyan-950 border border-cyan-400 object-cover group-hover:scale-105 transition-transform" 
                   />
                   <span className="absolute -top-0.5 -right-0.5 w-2 h-2 bg-emerald-400 rounded-full border border-white dark:border-slate-950" />
                 </div>
                 <div className="flex flex-col text-left hidden sm:flex">
-                  <span className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-cyan-400 transition-colors leading-tight">
+                  <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white group-hover:text-cyan-400 transition-colors leading-tight">
                     {userProfile.name.split(' ')[0]}
                   </span>
-                  <span className="text-[9px] text-emerald-600 dark:text-emerald-400 font-semibold leading-tight flex items-center gap-0.5">
+                  <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold leading-tight flex items-center gap-0.5">
                     <span>✓</span> VIP
                   </span>
                 </div>
@@ -694,10 +694,10 @@ export const Header: React.FC = () => {
             ) : (
               <button
                 onClick={() => setIsAuthModalOpen(true)}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-black text-xs shadow-md shadow-cyan-500/20 transition-all cursor-pointer transform hover:scale-[1.02]"
+                className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-black text-xs sm:text-sm shadow-md shadow-cyan-500/20 transition-all cursor-pointer transform hover:scale-[1.02] whitespace-nowrap shrink-0"
                 title="Cadastre-se ou Entre para liberar downloads em alta velocidade"
               >
-                <User className="w-3.5 h-3.5 stroke-[2.5]" />
+                <User className="w-4 h-4 stroke-[2.5]" />
                 <span>{t('header.signIn', 'Entrar / Cadastrar')}</span>
               </button>
             )}
@@ -707,10 +707,11 @@ export const Header: React.FC = () => {
               <button
                 type="button"
                 onClick={() => openCreatorLab('catalog')}
-                className="p-2 rounded-xl text-slate-400 hover:text-purple-400 hover:bg-slate-100 dark:hover:bg-slate-900 transition-all cursor-pointer flex items-center justify-center border border-transparent hover:border-purple-500/30"
+                className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-purple-300 hover:text-white bg-purple-500/15 hover:bg-purple-600/30 border border-purple-500/40 hover:border-purple-400 transition-all cursor-pointer whitespace-nowrap shrink-0 shadow-sm"
                 title="Ambiente de Testes PKG & Consoles (Criador)"
               >
                 <Gamepad2 className="w-4 h-4 text-purple-400" />
+                <span>Criador</span>
               </button>
             )}
           </div>

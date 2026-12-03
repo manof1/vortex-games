@@ -115,7 +115,7 @@ export const GameRequestModal: React.FC<GameRequestModalProps> = ({ isOpen, onCl
       gameTitle: gameTitle.trim(),
       platform,
       formatPreference,
-      requestedBy: isLoggedIn ? userProfile.name : 'Membro Vortex',
+      requestedBy: isLoggedIn ? userProfile.name : 'Membro BOX161',
       userEmail: userEmail.trim(),
       notes: notes.trim(),
       status: 'analise',

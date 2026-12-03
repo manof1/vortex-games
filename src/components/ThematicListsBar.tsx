@@ -42,7 +42,7 @@ export const ThematicListsBar: React.FC<ThematicListsBarProps> = ({
   const handleShareWhatsApp = () => {
     if (!activeList) return;
     const url = getShareUrl(activeList.slug);
-    const text = `🔥 Confira a lista oficial: *${activeList.title}* no Vortex Games!\n\n${url}`;
+    const text = `🔥 Confira a lista oficial: *${activeList.title}* no BOX161 TORRENT!\n\n${url}`;
     window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`, '_blank');
   };
 
