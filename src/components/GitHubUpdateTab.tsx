@@ -21,20 +21,39 @@ import {
 const MSDOS_KEY_PATHS = new Set([
   'api/dos-games.ts',
   'api/cron-sync.ts',
+  'api/games.ts',
+  'api/sitemap.ts',
   'scripts/sync-daily-backfill.js',
   'src/services/dosGamesService.ts',
+  'src/services/supabaseClient.ts',
+  'src/services/urlRoutingService.ts',
+  'src/services/autoSyncService.ts',
+  'src/services/supabaseSchemaService.ts',
+  'src/services/sourceScannerService.ts',
   'src/data/mockGames.ts',
+  'src/data/thematicLists.ts',
   'src/components/FilterBar.tsx',
+  'src/components/Header.tsx',
+  'src/components/Footer.tsx',
+  'src/components/HeroBanner.tsx',
   'src/components/GameCard.tsx',
   'src/components/GameDetailModal.tsx',
   'src/components/AdminPanelModal.tsx',
   'src/components/PkgTestLabModal.tsx',
   'src/components/GitHubUpdateTab.tsx',
   'src/components/UserMenuModal.tsx',
+  'src/components/ConsoleAutomationHubTab.tsx',
+  'src/components/SourceScannerModal.tsx',
   'src/context/GameContext.tsx',
   'src/types/index.ts',
   'src/App.tsx',
   'src/utils/zipBrowserReader.ts',
+  'src/utils/linkFilters.ts',
+  'src/utils/imageUtils.ts',
+  'src/utils/ratingUtils.ts',
+  'src/utils/magnetUtils.ts',
+  'vercel.json',
+  'package.json',
   'vite.config.ts',
   'index.html'
 ]);
@@ -62,8 +81,9 @@ export const GitHubUpdateTab: React.FC = () => {
     setLoadError(null);
     try {
       const res = await fetch(`/vortex-games.zip?t=${Date.now()}`, { cache: 'no-store' });
-      if (!res.ok) {
-        throw new Error(`HTTP ${res.status} ao carregar pacote do projeto`);
+      const contentType = (res.headers.get('content-type') || '').toLowerCase();
+      if (!res.ok || contentType.includes('text/html')) {
+        throw new Error('Os arquivos ZIP são gerados e baixados direto pelo Ambiente de Teste no Google AI Studio.');
       }
       const buffer = await res.arrayBuffer();
       const parsed = parseZipDirectory(buffer);

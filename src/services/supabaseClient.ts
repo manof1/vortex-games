@@ -37,7 +37,124 @@ export async function testSupabaseConnection(): Promise<{ success: boolean; mess
 /**
  * Busca todos os jogos salvos no Supabase
  */
+export function mapSupabaseRowToGame(item: any, isSummary = false): Game {
+  return {
+    id: item.id,
+    title: item.title,
+    slug: item.slug,
+    coverUrl: getGameCover({ title: item.title, coverUrl: item.cover_url || item.coverUrl, genres: item.genres }),
+    bannerUrl: getGameBanner({ title: item.title, bannerUrl: item.banner_url || item.bannerUrl, coverUrl: item.cover_url || item.coverUrl, genres: item.genres }),
+    shortDescription: item.short_description || item.shortDescription || '',
+    description: item.description || '',
+    genres: item.genres || [],
+    categories: item.categories || [],
+    releaseYear: item.release_year || item.releaseYear || 2024,
+    releaseDate: item.release_date || item.releaseDate || '2024',
+    developer: item.developer || 'Desconhecido',
+    publisher: item.publisher || 'Desconhecido',
+    repackInfo: {
+      repacker: item.repacker || 'FitGirl',
+      version: item.version || 'v1.0',
+      repackSize: item.repack_size || item.repackSize || 'N/A',
+      originalSize: item.original_size || item.originalSize || 'N/A',
+      crackStatus: item.crack_status || item.crackStatus || 'Crackeado',
+      crackGroup: item.crack_group || item.crackGroup || 'FitGirl'
+    },
+    titleId: item.title_id || item.titleId,
+    sourceOrigin: item.source_origin || item.sourceOrigin || 'Multi-Tracker',
+    hasPkgFormat: item.has_pkg_format ?? item.hasPkgFormat ?? false,
+    hasPcTorrent: item.has_pc_torrent ?? item.hasPcTorrent ?? true,
+    hasPtBrAudio: (() => {
+      const titleLower = (item.title || '').toLowerCase();
+      const trulyDubbedList = ['god of war', 'the last of us', 'cyberpunk', 'ghost of tsushima', 'uncharted', 'horizon', 'forza', 'gears of war'];
+      return trulyDubbedList.some(d => titleLower.includes(d));
+    })(),
+    hasPtBrSubs: true,
+    downloadLinks: filterOutRiotPixels(item.download_links || item.downloadLinks || []),
+    systemRequirements: (item.system_requirements?.minimum?.processor) ? item.system_requirements : (item.systemRequirements?.minimum?.processor) ? item.systemRequirements : {
+      minimum: {
+        os: 'Windows 10 64-bit (Build 1909 ou superior)',
+        processor: 'Intel Core i5-8400 ou AMD Ryzen 5 2600',
+        memory: '8 GB RAM',
+        graphics: 'NVIDIA GeForce GTX 1060 (6 GB) ou AMD Radeon RX 580',
+        storage: `${item.repack_size || item.repackSize || '50 GB'} de espaço livre`,
+        directx: 'Versão 12'
+      },
+      recommended: {
+        os: 'Windows 10/11 64-bit',
+        processor: 'Intel Core i7-10700 ou AMD Ryzen 7 3700X',
+        memory: '16 GB RAM',
+        graphics: 'NVIDIA GeForce RTX 3060 (12 GB) ou AMD Radeon RX 6600 XT',
+        storage: `${item.repack_size || item.repackSize || '50 GB'} em SSD`,
+        directx: 'Versão 12'
+      }
+    },
+    screenshots: (Array.isArray(item.screenshots) && item.screenshots.length > 0) ? item.screenshots : [
+      item.cover_url || item.coverUrl || 'https://images.unsplash.com/photo-1550745165-9bc0b252726f?auto=format&fit=crop&w=1200&q=80',
+      'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=1200&q=80',
+      'https://images.unsplash.com/photo-1511512578047-dfb367046420?auto=format&fit=crop&w=1200&q=80',
+      'https://images.unsplash.com/photo-1550745165-9bc0b252726f?auto=format&fit=crop&w=1200&q=80'
+    ],
+    tags: item.tags || [],
+    languages: item.languages || [],
+    dlcIncluded: item.dlc_included || item.dlcIncluded || [],
+    trailerYoutubeId: item.trailer_youtube_id || item.trailerYoutubeId,
+    rating: Number(item.rating || 0),
+    totalVotes: Number(item.total_votes || item.totalVotes || 0),
+    downloadsCount: Number(item.downloads_count || item.downloadsCount || 0),
+    viewsCount: Number(item.views_count || item.viewsCount || 0),
+    isFeatured: item.is_featured ?? item.isFeatured ?? false,
+    isTrending: item.is_trending ?? item.isTrending ?? false,
+    createdAt: item.created_at || item.createdAt || new Date().toISOString(),
+    cheats: Array.isArray(item.cheats) ? item.cheats : [],
+    mods: Array.isArray(item.mods) ? item.mods : [],
+    platform: item.platform || (item.has_pkg_format ? 'PlayStation' : 'PC'),
+    gamefaqsCheatsUrl: item.gamefaqs_cheats_url || item.gamefaqsCheatsUrl || undefined,
+    nexusModsUrl: item.nexus_mods_url || item.nexusModsUrl || undefined,
+    _isSummary: isSummary
+  };
+}
+
+/**
+ * Busca catálogo de jogos priorizando o endpoint cacheado na CDN (/api/games)
+ * para economizar egress do Supabase, com fallback automático para o banco direto.
+ */
 export async function fetchGamesFromSupabase(): Promise<Game[] | null> {
+  // 1. Tenta endpoint cacheado /api/games (Vercel CDN + Vite middleware)
+  if (typeof window !== 'undefined') {
+    try {
+      const pageSize = 1000;
+      let offset = 0;
+      const allSlimRows: any[] = [];
+      let apiWorked = true;
+
+      while (true) {
+        const res = await fetch(`/api/games?offset=${offset}&limit=${pageSize}`);
+        const contentType = res.headers.get('content-type') || '';
+        if (!res.ok || !contentType.includes('application/json')) {
+          apiWorked = false;
+          break;
+        }
+        const json = await res.json();
+        const rows = Array.isArray(json?.games) ? json.games : null;
+        if (!rows) {
+          apiWorked = false;
+          break;
+        }
+        allSlimRows.push(...rows);
+        if (!json.hasMore || rows.length < pageSize) break;
+        offset += pageSize;
+      }
+
+      if (apiWorked && allSlimRows.length > 0) {
+        return allSlimRows.map(item => mapSupabaseRowToGame(item, true));
+      }
+    } catch {
+      // Continua para o fallback direto do Supabase
+    }
+  }
+
+  // 2. Fallback direto ao Supabase caso /api/games esteja indisponível
   try {
     const pageSize = 1000;
     let allRows: any[] = [];
@@ -66,83 +183,7 @@ export async function fetchGamesFromSupabase(): Promise<Game[] | null> {
       return null;
     }
 
-    const data = allRows;
-
-    // Mapear campos caso venham em snake_case do PostgreSQL
-    return data.map((item: any): Game => ({
-      id: item.id,
-      title: item.title,
-      slug: item.slug,
-      coverUrl: getGameCover({ title: item.title, coverUrl: item.cover_url || item.coverUrl, genres: item.genres }),
-      bannerUrl: getGameBanner({ title: item.title, bannerUrl: item.banner_url || item.bannerUrl, coverUrl: item.cover_url || item.coverUrl, genres: item.genres }),
-      shortDescription: item.short_description || item.shortDescription || '',
-      description: item.description || '',
-      genres: item.genres || [],
-      categories: item.categories || [],
-      releaseYear: item.release_year || item.releaseYear || 2024,
-      releaseDate: item.release_date || item.releaseDate || '2024',
-      developer: item.developer || 'Desconhecido',
-      publisher: item.publisher || 'Desconhecido',
-      repackInfo: {
-        repacker: item.repacker || 'FitGirl',
-        version: item.version || 'v1.0',
-        repackSize: item.repack_size || item.repackSize || 'N/A',
-        originalSize: item.original_size || item.originalSize || 'N/A',
-        crackStatus: item.crack_status || item.crackStatus || 'Crackeado',
-        crackGroup: item.crack_group || item.crackGroup || 'FitGirl'
-      },
-      titleId: item.title_id || item.titleId,
-      sourceOrigin: item.source_origin || item.sourceOrigin || 'Multi-Tracker',
-      hasPkgFormat: item.has_pkg_format ?? item.hasPkgFormat ?? false,
-      hasPcTorrent: item.has_pc_torrent ?? item.hasPcTorrent ?? true,
-      hasPtBrAudio: (() => {
-        const titleLower = (item.title || '').toLowerCase();
-        const trulyDubbedList = ['god of war', 'the last of us', 'cyberpunk', 'ghost of tsushima', 'uncharted', 'horizon', 'forza', 'gears of war'];
-        return trulyDubbedList.some(d => titleLower.includes(d));
-      })(),
-      hasPtBrSubs: true,
-      downloadLinks: filterOutRiotPixels(item.download_links || item.downloadLinks || []),
-      systemRequirements: (item.system_requirements?.minimum?.processor) ? item.system_requirements : (item.systemRequirements?.minimum?.processor) ? item.systemRequirements : {
-        minimum: { 
-          os: 'Windows 10 64-bit (Build 1909 ou superior)', 
-          processor: 'Intel Core i5-8400 ou AMD Ryzen 5 2600', 
-          memory: '8 GB RAM', 
-          graphics: 'NVIDIA GeForce GTX 1060 (6 GB) ou AMD Radeon RX 580', 
-          storage: `${item.repack_size || item.repackSize || '50 GB'} de espaço livre`, 
-          directx: 'Versão 12' 
-        },
-        recommended: { 
-          os: 'Windows 10/11 64-bit', 
-          processor: 'Intel Core i7-10700 ou AMD Ryzen 7 3700X', 
-          memory: '16 GB RAM', 
-          graphics: 'NVIDIA GeForce RTX 3060 (12 GB) ou AMD Radeon RX 6600 XT', 
-          storage: `${item.repack_size || item.repackSize || '50 GB'} em SSD`, 
-          directx: 'Versão 12' 
-        }
-      },
-      screenshots: (Array.isArray(item.screenshots) && item.screenshots.length > 0) ? item.screenshots : [
-        item.cover_url || item.coverUrl || 'https://images.unsplash.com/photo-1550745165-9bc0b252726f?auto=format&fit=crop&w=1200&q=80',
-        'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=1200&q=80',
-        'https://images.unsplash.com/photo-1511512578047-dfb367046420?auto=format&fit=crop&w=1200&q=80',
-        'https://images.unsplash.com/photo-1550745165-9bc0b252726f?auto=format&fit=crop&w=1200&q=80'
-      ],
-      tags: item.tags || [],
-      languages: item.languages || [],
-      dlcIncluded: item.dlc_included || item.dlcIncluded || [],
-      trailerYoutubeId: item.trailer_youtube_id || item.trailerYoutubeId,
-      rating: Number(item.rating || 0),
-      totalVotes: Number(item.total_votes || item.totalVotes || 0),
-      downloadsCount: Number(item.downloads_count || item.downloadsCount || 0),
-      viewsCount: Number(item.views_count || item.viewsCount || 0),
-      isFeatured: item.is_featured ?? item.isFeatured ?? false,
-      isTrending: item.is_trending ?? item.isTrending ?? false,
-      createdAt: item.created_at || item.createdAt || new Date().toISOString(),
-      cheats: Array.isArray(item.cheats) ? item.cheats : [],
-      mods: Array.isArray(item.mods) ? item.mods : [],
-      platform: item.platform || (item.has_pkg_format ? 'PlayStation' : 'PC'),
-      gamefaqsCheatsUrl: item.gamefaqs_cheats_url || item.gamefaqsCheatsUrl || undefined,
-      nexusModsUrl: item.nexus_mods_url || item.nexusModsUrl || undefined
-    }));
+    return allRows.map(item => mapSupabaseRowToGame(item, false));
   } catch (err) {
     console.warn('Exceção ao buscar do Supabase:', err);
     return null;
@@ -150,10 +191,54 @@ export async function fetchGamesFromSupabase(): Promise<Game[] | null> {
 }
 
 /**
- * Salva ou atualiza um jogo no Supabase (com cheats, mods, links e plataforma)
+ * Busca os detalhes completos de um único jogo sob demanda (links, sinopse, screenshots, requisitos),
+ * usando primeiro o endpoint cacheado /api/games?id=... e com fallback direto para o Supabase.
+ */
+export async function fetchGameDetailFromSupabase(idOrSlug: { id?: string; slug?: string }): Promise<Game | null> {
+  const { id, slug } = idOrSlug;
+  if (!id && !slug) return null;
+
+  if (typeof window !== 'undefined') {
+    try {
+      const qs = id
+        ? `id=${encodeURIComponent(id)}`
+        : `slug=${encodeURIComponent(slug || '')}`;
+      const res = await fetch(`/api/games?${qs}`);
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && contentType.includes('application/json')) {
+        const json = await res.json();
+        if (json?.game) {
+          return mapSupabaseRowToGame(json.game, false);
+        }
+      }
+    } catch {
+      // Fallback direto abaixo
+    }
+  }
+
+  try {
+    let query = supabase.from('games').select('*');
+    if (id) {
+      query = query.eq('id', id);
+    } else if (slug) {
+      query = query.eq('slug', slug);
+    }
+    const { data, error } = await query.maybeSingle();
+    if (error || !data) return null;
+    return mapSupabaseRowToGame(data, false);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Salva ou atualiza um jogo no Supabase (com links e plataforma)
  */
 export async function upsertGameToSupabase(game: Game): Promise<{ success: boolean; error?: string }> {
   try {
+    if (game._isSummary) {
+      return { success: false, error: 'Aguardando carregamento completo do jogo antes de salvar.' };
+    }
     const payload: any = {
       id: game.id,
       title: game.title,

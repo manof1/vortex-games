@@ -31,7 +31,7 @@ const VALID_TABS: Record<string, GameModalTab> = {
   traducoes: 'localizations'
 };
 
-const DEFAULT_TITLE = 'Vortex Games – Portal Oficial de Torrents & Repacks PC';
+const DEFAULT_TITLE = 'BOX161';
 const DEFAULT_DESC = 'Portal completo de download de jogos via torrent com avaliações da comunidade, busca avançada por gêneros, painel administrativo, integração com IGDB e biblioteca personalizada.';
 
 /**
@@ -217,7 +217,7 @@ export function updateGameSeoMetadata(game: Game, tab: GameModalTab = 'downloads
   else if (tab === 'localizations') tabSuffix = ' – Dublagem e Tradução PT-BR';
 
   const repacker = game.repackInfo?.repacker ? ` [${game.repackInfo.repacker}]` : '';
-  const pageTitle = `${game.title}${tabSuffix}${repacker} – Vortex Games`;
+  const pageTitle = `${game.title}${tabSuffix}${repacker} – BOX161 TORRENT`;
   document.title = pageTitle;
 
   const desc = game.shortDescription || game.description?.slice(0, 160) || DEFAULT_DESC;
@@ -256,11 +256,11 @@ export function updateGameSeoMetadata(game: Game, tab: GameModalTab = 'downloads
     'operatingSystem': 'Windows 10, Windows 11 64-bit',
     'author': {
       '@type': 'Organization',
-      'name': game.developer || game.publisher || 'Vortex Games'
+      'name': game.developer || game.publisher || 'BOX161 TORRENT'
     },
     'publisher': {
       '@type': 'Organization',
-      'name': game.publisher || game.repackInfo?.repacker || 'Vortex Games'
+      'name': game.publisher || game.repackInfo?.repacker || 'BOX161 TORRENT'
     },
     'offers': {
       '@type': 'Offer',
@@ -301,8 +301,8 @@ export function resetDefaultSeoMetadata(): void {
  */
 export async function shareGame(game: Game, tab?: GameModalTab): Promise<{ success: boolean; sharedNatively: boolean; url: string }> {
   const url = getFullShareUrl(game, tab);
-  const title = `${game.title} no Vortex Games`;
-  const text = `Confira ${game.title} no Vortex Games (Download, Como Instalar e PT-BR):`;
+  const title = `${game.title} no BOX161 TORRENT`;
+  const text = `Confira ${game.title} no BOX161 TORRENT (Download, Como Instalar e PT-BR):`;
 
   let sharedNatively = false;
 

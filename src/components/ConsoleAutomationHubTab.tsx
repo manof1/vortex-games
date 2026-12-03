@@ -146,7 +146,7 @@ export const ConsoleAutomationHubTab: React.FC<ConsoleAutomationHubTabProps> = (
         count++;
       }
     });
-    setStatusMessage(`🚀 ${count} jogos de console publicados com sucesso na Loja Vortex!`);
+    setStatusMessage(`🚀 ${count} jogos de console publicados com sucesso no BOX161 TORRENT!`);
   };
 
   // Carregar preset rápido
