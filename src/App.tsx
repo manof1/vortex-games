@@ -185,6 +185,7 @@ const MainContent: React.FC = () => {
           if (filters.category === 'BrotherGame' && !game.repackInfo.repacker.toLowerCase().includes('brother') && !game.id.startsWith('bg-') && !game.categories.includes('BrotherGame')) return false;
           if (filters.category === '4FNet' && !game.repackInfo.repacker.toLowerCase().includes('4fnet') && !game.id.startsWith('4fnet-') && !game.categories.includes('4FNet') && game.sourceOrigin !== '4FNet') return false;
           if (filters.category === 'IggGames' && !game.repackInfo.repacker.toLowerCase().includes('igg-games') && !game.id.startsWith('igg-') && !game.categories.includes('IGG-Games') && game.sourceOrigin !== 'IGG-Games') return false;
+          if (filters.category === 'DosGames' && !game.repackInfo.repacker.toLowerCase().includes('dos.games') && !game.id.startsWith('dos-') && !game.categories.includes('DosGames') && game.sourceOrigin !== 'DosGames' && (game.platform || '').toLowerCase() !== 'ms-dos') return false;
           if (filters.category === 'Lançamentos' && !game.categories.includes('Lançamentos') && game.releaseYear < 2024 && !game.id.startsWith('fg-') && !game.id.startsWith('dodi-') && !game.id.startsWith('bg-') && !game.id.startsWith('4fnet-') && !game.id.startsWith('igg-')) return false;
           if (filters.category === 'Mais Populares' && !game.isTrending && game.rating < 4.8) return false;
           if (filters.category === 'AAA' && !game.categories.includes('AAA')) return false;
@@ -220,17 +221,22 @@ const MainContent: React.FC = () => {
             const hasNin = gamePlat.includes('nintendo') || gamePlat.includes('switch') || gamePlat.includes('n64') || gamePlat.includes('gba') || categories.some(c => c.includes('nintendo') || ['switch', 'n64', 'gba'].includes(c)) || links.some(l => ['Switch', 'Nintendo Switch', 'N64', 'GBA'].includes(l.platform || ''));
             if (!hasNin) return false;
           } else if (plat === 'retro') {
-            const isRetro = game.releaseYear < 2010 || ['PS1', 'PS2', 'PSP', 'N64', 'GBA', 'SNES'].some(p => gamePlat.includes(p.toLowerCase()));
+            const isRetro =
+              game.releaseYear < 2010 ||
+              game.sourceOrigin === 'DosGames' ||
+              gamePlat.includes('dos') ||
+              ['PS1', 'PS2', 'PSP', 'N64', 'GBA', 'SNES', 'MS-DOS'].some(p => gamePlat.includes(p.toLowerCase()));
             if (!isRetro) return false;
           }
         }
 
-        // Format filter (Torrent PC vs PKG Console vs ISO/ROM)
+        // Format filter (Torrent PC vs PKG Console vs ISO/ROM vs MS-DOS)
         if (filters.formatFilter && filters.formatFilter !== 'all') {
           const links = game.downloadLinks || [];
           if (filters.formatFilter === 'pkg' && !game.hasPkgFormat && !links.some(l => l.type === 'pkg' || l.format === 'pkg')) return false;
           if (filters.formatFilter === 'torrent' && !game.hasPcTorrent && !links.some(l => l.type === 'torrent' || l.type === 'magnet')) return false;
           if (filters.formatFilter === 'iso_rom' && !links.some(l => ['iso', 'rom', 'bin', 'nsp', 'xci'].includes((l.format || '').toLowerCase()))) return false;
+          if (filters.formatFilter === 'dos' && game.sourceOrigin !== 'DosGames' && (game.platform || '').toLowerCase() !== 'ms-dos' && !links.some(l => l.format === 'dos_play' || l.format === 'dos_zip' || l.platform === 'MS-DOS')) return false;
         }
 
         // Repacker / Source Tracker filter

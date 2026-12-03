@@ -62,6 +62,7 @@ export const GameCard: React.FC<GameCardProps> = ({ game, rank }) => {
     if (repacker.includes('Brother')) return 'bg-blue-500/20 text-blue-700 dark:text-blue-300 border-blue-500/30';
     if (repacker.includes('4FNet')) return 'bg-orange-500/20 text-orange-700 dark:text-orange-300 border-orange-500/30';
     if (repacker.includes('IGG-Games')) return 'bg-violet-500/20 text-violet-700 dark:text-violet-300 border-violet-500/30';
+    if (repacker.includes('dos.games') || repacker.includes('MS-DOS')) return 'bg-amber-500/25 text-amber-800 dark:text-amber-300 border-amber-500/40';
     if (repacker.includes('ElAmigos')) return 'bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-500/30';
     return 'bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 border-cyan-500/30';
   };
@@ -143,6 +144,19 @@ export const GameCard: React.FC<GameCardProps> = ({ game, rank }) => {
                 <span>Port PC</span>
               </span>
             )}
+
+            {/* MS-DOS Online Badge */}
+            {(game.sourceOrigin === 'DosGames' ||
+              game.id.startsWith('dos-') ||
+              (game.platform || '').toLowerCase() === 'ms-dos') && (
+              <span
+                className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 border border-amber-300 font-extrabold flex items-center gap-0.5 shadow-sm"
+                title="Clássico MS-DOS — Jogar Online no Navegador ou Baixar .ZIP (dos.games)"
+              >
+                <span>👾</span>
+                <span>Online</span>
+              </span>
+            )}
           </div>
 
           {/* PT-BR Badge - Dublado ou Legendado */}
@@ -204,7 +218,7 @@ export const GameCard: React.FC<GameCardProps> = ({ game, rank }) => {
             {game.totalVotes > 0 && game.rating > 0 && (
               <div 
                 className="flex items-center gap-1 bg-slate-950/85 px-1.5 py-0.5 rounded-lg border border-amber-500/30 backdrop-blur-md text-amber-400 font-bold text-[10px]"
-                title={`Avaliação dos Usuários Vortex: ${game.rating.toFixed(1)}/5.0 (${game.totalVotes} votos)`}
+                title={`Avaliação dos Usuários BOX161: ${game.rating.toFixed(1)}/5.0 (${game.totalVotes} votos)`}
               >
                 <Star className="w-2.5 h-2.5 fill-amber-400" />
                 <span>{game.rating.toFixed(1)}</span>

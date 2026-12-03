@@ -42,6 +42,7 @@ import { searchIgdbGames, convertIgdbResultToGame } from '../services/igdbServic
 import { getFitGirlPresetCatalog, parseFitGirlRssXml, FITGIRL_SUPABASE_SYNC_SCRIPT } from '../services/fitgirlService';
 import { getBrotherGamePresetCatalog, parseBrotherGameRssXml, fetchBrotherGameLiveFeed, BROTHERGAME_RSS_URL } from '../services/brotherGameService';
 import { getFourFNetPresetCatalog, fetchFourFNetLivePosts } from '../services/fourFNetService';
+import { getDosGamesPresetCatalog, fetchDosGamesCatalog, fetchDosGameDetail } from '../services/dosGamesService';
 import { GITHUB_ACTIONS_WORKFLOW_YAML, VERCEL_CRON_JSON } from '../services/autoSyncService';
 import { ZUKO_TAPOCHEK_PRESETS } from '../data/zukoTapochekPresets';
 import { createZukoTapochekGame, ZUKO_TAPOCHEK_SUPABASE_SCRIPT } from '../services/zukoTapochekService';
@@ -71,10 +72,11 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
     autoSyncConfig,
     syncLogs,
     toggleAutoSync,
-    triggerManualSync
+    triggerManualSync,
+    hydrateGameById
   } = useGame();
 
-  const [activeTab, setActiveTab] = useState<'igdb' | 'fitgirl' | 'brothergame' | '4fnet' | 'zukotapochek' | 'romspuredlps' | 'autoconsole' | 'manage' | 'comments' | 'backup'>('igdb');
+  const [activeTab, setActiveTab] = useState<'igdb' | 'fitgirl' | 'brothergame' | '4fnet' | 'dosgames' | 'zukotapochek' | 'romspuredlps' | 'autoconsole' | 'manage' | 'comments' | 'backup'>('igdb');
 
   // Brother Game Tab states
   const [brotherGameRssText, setBrotherGameRssText] = useState('');
@@ -92,6 +94,17 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
   const [fourFNetLiveResult, setFourFNetLiveResult] = useState<Game[] | null>(null);
   const [fourFNetError, setFourFNetError] = useState<string | null>(null);
   const [fourFNetImportedCount, setFourFNetImportedCount] = useState<number | null>(null);
+
+  // MS-DOS (dos.games) Tab states
+  const [dosSearch, setDosSearch] = useState('');
+  const [dosPage, setDosPage] = useState(1);
+  const [dosTotalApprox, setDosTotalApprox] = useState<number>(1666);
+  const [dosTotalPagesApprox, setDosTotalPagesApprox] = useState<number>(28);
+  const [isFetchingDos, setIsFetchingDos] = useState(false);
+  const [dosLiveResult, setDosLiveResult] = useState<Game[] | null>(null);
+  const [dosError, setDosError] = useState<string | null>(null);
+  const [dosImportedCount, setDosImportedCount] = useState<number | null>(null);
+  const [isImportingDosId, setIsImportingDosId] = useState<string | null>(null);
 
   // RomsPure & DLPSGame Tab states
   const [romspurePlatformFilter, setRomspurePlatformFilter] = useState<'ALL' | 'PS1' | 'PS2' | 'PS3' | 'PS4' | 'PSP' | 'Switch' | 'N64' | 'GBA'>('ALL');
@@ -373,7 +386,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
           minimum: { os: `${scraped.platform} ou Emulador`, processor: 'Dual Core 2.5GHz', memory: '4 GB RAM', graphics: 'DirectX 11', storage: '4 GB', directx: '11' },
           recommended: { os: `${scraped.platform} ou Emulador`, processor: 'Quad Core 3.5GHz', memory: '8 GB RAM', graphics: 'DirectX 12', storage: '8 GB', directx: '12' }
         },
-        tags: [scraped.platform, scraped.format || 'ISO', sourceWeb, 'Console', 'VortexGames'],
+        tags: [scraped.platform, scraped.format || 'ISO', sourceWeb, 'Console', 'BOX161 TORRENT'],
         downloadsCount: 0,
         viewsCount: 0,
         createdAt: new Date().toISOString(),
@@ -390,17 +403,23 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
     }
   };
 
-  // Start editing game
-  const handleStartEditing = (game: Game) => {
-    setEditingGame({ ...game });
+  // Start editing game (hydrate full details if loaded as catalog summary)
+  const handleStartEditing = async (game: Game) => {
     setEditNotification(null);
+    setEditingGame({ ...game });
+    if (game._isSummary) {
+      const full = await hydrateGameById(game.id);
+      if (full) {
+        setEditingGame({ ...full });
+      }
+    }
   };
 
   // Handle Editing Game submit
   const handleSaveEdit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingGame) return;
-    updateGame(editingGame);
+    if (!editingGame || editingGame._isSummary) return;
+    updateGame({ ...editingGame, _isSummary: false });
     setEditingGame(null);
   };
 
@@ -538,6 +557,77 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
     }
   };
 
+  // MS-DOS (dos.games) Actions
+  const handleImportDosPresets = () => {
+    const presets = getDosGamesPresetCatalog();
+    let count = 0;
+    presets.forEach(presetGame => {
+      if (!games.some(g => g.id === presetGame.id || g.slug === presetGame.slug)) {
+        addGame(presetGame);
+        count++;
+      }
+    });
+    setDosImportedCount(count);
+  };
+
+  const handleFetchDosLive = async (targetPage = dosPage) => {
+    setIsFetchingDos(true);
+    setDosError(null);
+    setDosImportedCount(null);
+    try {
+      const result = await fetchDosGamesCatalog({
+        page: targetPage,
+        query: dosSearch,
+        sort: 'popular',
+        playableOnly: true
+      });
+      setDosPage(result.page);
+      setDosTotalApprox(result.totalApprox);
+      setDosTotalPagesApprox(result.totalPagesApprox);
+      if (result.games.length > 0) {
+        setDosLiveResult(result.games);
+      } else {
+        setDosLiveResult([]);
+        setDosError('Nenhum clássico MS-DOS encontrado no dos.games para esta busca.');
+      }
+    } catch (e: any) {
+      setDosError(e?.message || 'Falha ao consultar catálogo do dos.games.');
+    } finally {
+      setIsFetchingDos(false);
+    }
+  };
+
+  const handleImportSingleDos = async (game: Game) => {
+    if (games.some(g => g.id === game.id || g.slug === game.slug)) return;
+    setIsImportingDosId(game.id);
+    try {
+      const rawSlug = game.id.replace(/^dos-/, '');
+      const hydrated = await fetchDosGameDetail(rawSlug);
+      addGame(hydrated || game);
+      setDosImportedCount(prev => (prev || 0) + 1);
+    } finally {
+      setIsImportingDosId(null);
+    }
+  };
+
+  const handleImportAllFetchedDos = async () => {
+    if (!dosLiveResult || dosLiveResult.length === 0) return;
+    setIsFetchingDos(true);
+    let count = 0;
+    try {
+      const pending = dosLiveResult.filter(g => !games.some(ex => ex.id === g.id || ex.slug === g.slug));
+      for (const item of pending) {
+        const rawSlug = item.id.replace(/^dos-/, '');
+        const hydrated = await fetchDosGameDetail(rawSlug).catch(() => null);
+        addGame(hydrated || item);
+        count++;
+      }
+      setDosImportedCount(count);
+    } finally {
+      setIsFetchingDos(false);
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/85 backdrop-blur-md flex justify-center items-start p-2 sm:p-4 md:p-6 animate-fadeIn">
       <div 
@@ -614,6 +704,18 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
           >
             <Globe className="w-4 h-4 text-orange-400" />
             <span>4FNet Hub (2.700+ Jogos)</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('dosgames')}
+            className={`px-3.5 py-2 rounded-xl font-bold flex items-center gap-2 transition-all shrink-0 ${
+              activeTab === 'dosgames'
+                ? 'bg-amber-400 text-slate-950 shadow-md shadow-amber-400/30'
+                : 'bg-slate-800 text-slate-300 hover:text-white'
+            }`}
+          >
+            <Terminal className="w-4 h-4 text-amber-400" />
+            <span>MS-DOS Hub (dos.games)</span>
           </button>
 
           <button
@@ -954,7 +1056,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
                       className="flex items-center gap-2 px-6 py-2.5 rounded-xl font-bold text-xs bg-cyan-500 hover:bg-cyan-400 text-slate-950 shadow-lg shadow-cyan-500/20"
                     >
                       <Save className="w-4 h-4" />
-                      <span>Publicar Jogo no Portal Vortex</span>
+                      <span>Publicar Jogo no Portal BOX161</span>
                     </button>
                   </div>
                 </form>
@@ -1072,23 +1174,23 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
                 </div>
               </div>
 
-              {/* Daily Backfill Rule Card: Novos + 10 Antigos/Dia até 31/12/2026 (FitGirl + DODI + Brother Game + 4FNet) */}
+              {/* Daily Backfill Rule Card: Novos + 10 Antigos/Dia até 31/12/2026 (FitGirl + DODI + Brother Game + 4FNet + IGG-Games + dos.games) */}
               <div className="p-5 rounded-2xl bg-gradient-to-r from-cyan-950/60 via-slate-900 to-emerald-950/50 border-2 border-cyan-500/40 space-y-4 shadow-xl">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="px-2.5 py-0.5 rounded-md text-[10px] font-black uppercase bg-cyan-500 text-slate-950">
-                        REGRA DIÁRIA AUTOMÁTICA • 4 SITES
+                        REGRA DIÁRIA AUTOMÁTICA • 6 SITES
                       </span>
                       <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase bg-amber-500/20 text-amber-300 border border-amber-500/30">
                         Antigos até 31/12/2026 • Pós-data: só novos
                       </span>
                     </div>
                     <h4 className="text-base font-black text-white font-display">
-                      Todos os Lançamentos Novos + 10 Jogos Antigos/Dia (FitGirl • DODI • Brother Game • 4FNet)
+                      Todos os Lançamentos Novos + 10 Antigos/Dia (FitGirl • DODI • Brother Game • 4FNet • IGG-Games • dos.games)
                     </h4>
                     <p className="text-xs text-slate-300 max-w-2xl leading-relaxed">
-                      Todos os dias automaticamente (às 00:00 UTC via Vercel Cron), até <strong>31/12/2026</strong> o robô puxa <strong>todos os jogos novos</strong> e mais <strong>10 jogos antigos por site</strong> (40 antigos/dia). A partir de <strong>01/01/2027</strong>, passa a buscar <strong>apenas lançamentos novos</strong>.
+                      Todos os dias automaticamente (às 00:00 UTC via Vercel Cron), até <strong>31/12/2026</strong> o robô puxa <strong>todos os jogos novos que saírem</strong> e mais <strong>10 jogos antigos por site</strong> (60 antigos/dia no total, incluindo clássicos MS-DOS do dos.games). A partir de <strong>01/01/2027</strong>, passa a buscar <strong>apenas lançamentos novos</strong>.
                     </p>
                   </div>
 
@@ -1110,12 +1212,14 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
                 )}
 
                 {dailyBackfillReport?.summary && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pt-1">
                     {[
                       { label: 'FitGirl Repack', stats: dailyBackfillReport.summary.fitgirl, color: 'text-pink-300 border-pink-500/30' },
                       { label: 'DODI Repack', stats: dailyBackfillReport.summary.dodi, color: 'text-emerald-300 border-emerald-500/30' },
                       { label: 'Brother Game', stats: dailyBackfillReport.summary.brothergame, color: 'text-blue-300 border-blue-500/30' },
-                      { label: '4FNet Archive', stats: dailyBackfillReport.summary.fourFNet, color: 'text-orange-300 border-orange-500/30' }
+                      { label: '4FNet Archive', stats: dailyBackfillReport.summary.fourFNet, color: 'text-orange-300 border-orange-500/30' },
+                      { label: 'IGG-Games (MegaUp)', stats: dailyBackfillReport.summary.iggGames, color: 'text-violet-300 border-violet-500/30' },
+                      { label: 'dos.games (MS-DOS)', stats: dailyBackfillReport.summary.dosGames, color: 'text-amber-300 border-amber-400/30' }
                     ].map(item => (
                       <div key={item.label} className={`p-3 rounded-xl bg-slate-950/80 border ${item.color} space-y-1`}>
                         <div className="text-xs font-black">{item.label}</div>
@@ -1565,7 +1669,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
                     Pesquisar e Puxar Jogos Direto do Acervo 4FNet (2.743+ Títulos)
                   </h4>
                   <p className="text-xs text-slate-400 mt-0.5">
-                    Busque qualquer título postado no site oficial da 4FNet (deixe em branco para listar os mais recentes) e importe para o VortexGames e Supabase em 1 clique.
+                    Busque qualquer título postado no site oficial da 4FNet (deixe em branco para listar os mais recentes) e importe para o BOX161 TORRENT e Supabase em 1 clique.
                   </p>
                 </div>
 
@@ -1666,6 +1770,193 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
                               }`}
                             >
                               {alreadyAdded ? 'No Site' : 'Importar'}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* TAB: MS-DOS HUB (https://dos.games/) */}
+          {activeTab === 'dosgames' && (
+            <div className="space-y-6">
+              <div className="p-5 rounded-2xl bg-gradient-to-r from-amber-950/70 via-slate-900 to-orange-950/60 border-2 border-amber-400/40 space-y-3 shadow-xl">
+                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="px-2.5 py-0.5 rounded-md text-[10px] font-black uppercase bg-amber-400 text-slate-950 shadow-sm">
+                        MS-DOS ONLINE + .ZIP • 1.666+ JOGÁVEIS
+                      </span>
+                      <span className="text-xs text-amber-300 font-mono flex items-center gap-1">
+                        <Globe className="w-3.5 h-3.5" /> dos.games
+                      </span>
+                    </div>
+
+                    <h3 className="text-lg font-black text-white font-display">
+                      MS-DOS Archive (dos.games): Clássicos Direto no Navegador & DOSBox
+                    </h3>
+                    <p className="text-xs text-slate-300 max-w-2xl leading-relaxed">
+                      Integração com o acervo <a href="https://dos.games/" target="_blank" rel="noopener noreferrer" className="text-amber-300 hover:underline font-bold">dos.games</a> (mais de 7.300 títulos preservados e 1.666+ jogáveis no navegador). Cada jogo importado oferece botão <strong>Jogar Online</strong> + download seguro do pacote <strong>.ZIP para DOSBox</strong>, além de entrar automaticamente na <strong>Regra Diária</strong> (todos os novos + 10 antigos por dia até 31/12/2026).
+                    </p>
+                  </div>
+
+                  <a
+                    href="https://dos.games/catalog?playable=1"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-3.5 py-2 rounded-xl text-xs font-bold bg-amber-500/20 hover:bg-amber-500/40 text-amber-200 border border-amber-400/40 flex items-center gap-1.5 transition-all shrink-0"
+                  >
+                    <span>Visitar dos.games</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                </div>
+              </div>
+
+              {/* Action 1: 1-Click Curated MS-DOS Classics */}
+              <div className="p-5 rounded-2xl bg-slate-950/60 border border-slate-800 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h4 className="text-sm font-bold text-white flex items-center gap-2">
+                      <Sparkles className="w-4 h-4 text-amber-400" />
+                      Pacote Clássicos MS-DOS Essenciais (20 Títulos Verificados)
+                    </h4>
+                    <p className="text-xs text-slate-400">
+                      Adiciona em 1 clique DOOM, Prince of Persia, Duke Nukem 3D, Wolfenstein 3D, Fallout, SimCity, Monkey Island 2, X-COM, Civilization, Warcraft II e mais.
+                    </p>
+                  </div>
+
+                  <button
+                    onClick={handleImportDosPresets}
+                    className="px-4 py-2.5 rounded-xl font-black text-xs bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-slate-950 shadow-lg shadow-amber-500/30 transition-all flex items-center gap-2 shrink-0 cursor-pointer"
+                  >
+                    <Download className="w-4 h-4 stroke-[2.5]" />
+                    <span>Importar Pacote Clássicos (20)</span>
+                  </button>
+                </div>
+
+                {dosImportedCount !== null && (
+                  <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs flex items-center gap-2 animate-fadeIn">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <span>{dosImportedCount} clássico(s) MS-DOS adicionado(s) ao catálogo e sincronizados!</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Action 2: Live Catalog Browser & Search */}
+              <div className="p-5 rounded-2xl bg-slate-950/60 border border-slate-800 space-y-4">
+                <div>
+                  <h4 className="text-sm font-bold text-white flex items-center gap-2">
+                    <Search className="w-4 h-4 text-amber-400" />
+                    Explorar e Importar ao Vivo do Acervo dos.games
+                  </h4>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Busque qualquer título clássico MS-DOS (ou deixe vazio para listar os mais populares — 60 jogos por página).
+                  </p>
+                </div>
+
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="text"
+                    value={dosSearch}
+                    onChange={e => setDosSearch(e.target.value)}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter') handleFetchDosLive(1);
+                    }}
+                    placeholder="Ex: doom, dune, lemmings, aladdin, street fighter, quake..."
+                    className="flex-1 px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
+                  />
+                  <button
+                    onClick={() => handleFetchDosLive(1)}
+                    disabled={isFetchingDos}
+                    className="px-5 py-2.5 rounded-xl font-black text-xs bg-amber-400 hover:bg-amber-300 text-slate-950 transition-all flex items-center justify-center gap-2 shrink-0 cursor-pointer disabled:opacity-50"
+                  >
+                    {isFetchingDos ? (
+                      <>
+                        <RefreshCw className="w-4 h-4 animate-spin" />
+                        <span>Consultando dos.games...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Search className="w-4 h-4" />
+                        <span>Buscar / Listar</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {dosError && (
+                  <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
+                    <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+                    <span>{dosError}</span>
+                  </div>
+                )}
+
+                {dosLiveResult && dosLiveResult.length > 0 && (
+                  <div className="space-y-3 pt-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-white">
+                        Página {dosPage} de ~{dosTotalPagesApprox} ({dosTotalApprox.toLocaleString('pt-BR')} jogos jogáveis)
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={() => handleFetchDosLive(Math.max(1, dosPage - 1))}
+                          disabled={dosPage <= 1 || isFetchingDos}
+                          className="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 disabled:opacity-40 cursor-pointer"
+                        >
+                          Anterior
+                        </button>
+                        <button
+                          onClick={() => handleFetchDosLive(dosPage + 1)}
+                          disabled={dosPage >= dosTotalPagesApprox || isFetchingDos}
+                          className="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 disabled:opacity-40 cursor-pointer"
+                        >
+                          Próxima
+                        </button>
+                        <button
+                          onClick={handleImportAllFetchedDos}
+                          disabled={isFetchingDos}
+                          className="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950 transition-all cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
+                        >
+                          <Check className="w-3.5 h-3.5 stroke-[3]" />
+                          <span>Importar Página ({dosLiveResult.length})</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-96 overflow-y-auto pr-1">
+                      {dosLiveResult.map(game => {
+                        const alreadyAdded = games.some(g => g.id === game.id || g.slug === game.slug);
+                        const isImportingThis = isImportingDosId === game.id;
+                        return (
+                          <div key={game.id} className="p-3 rounded-xl bg-slate-900 border border-slate-800 flex items-center gap-3">
+                            <img
+                              src={game.coverUrl}
+                              alt={game.title}
+                              referrerPolicy="no-referrer"
+                              className="w-12 h-14 object-cover rounded-lg shrink-0 bg-slate-950"
+                              onError={e => handleImageError(e, game)}
+                            />
+                            <div className="overflow-hidden flex-1 min-w-0">
+                              <h5 className="text-xs font-bold text-white truncate">{game.title}</h5>
+                              <p className="text-[10px] text-slate-400 truncate">
+                                MS-DOS • {game.releaseYear} • {game.genres.slice(0, 2).join(', ')}
+                              </p>
+                              <span className="text-[9px] text-amber-300 font-semibold">Jogar Online + .ZIP DOSBox</span>
+                            </div>
+                            <button
+                              onClick={() => handleImportSingleDos(game)}
+                              disabled={alreadyAdded || isImportingThis}
+                              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold shrink-0 transition-all ${
+                                alreadyAdded
+                                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 cursor-default'
+                                  : 'bg-amber-400 hover:bg-amber-300 text-slate-950 cursor-pointer disabled:opacity-50'
+                              }`}
+                            >
+                              {alreadyAdded ? 'No Site' : isImportingThis ? 'Baixando info...' : 'Importar'}
                             </button>
                           </div>
                         );
@@ -2716,9 +3007,10 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
                         <button
                           type="button"
                           onClick={handleSaveEdit}
-                          className="px-5 py-2 rounded-xl text-xs font-bold bg-cyan-500 hover:bg-cyan-400 text-slate-950 transition-all cursor-pointer shadow-lg shadow-cyan-500/20"
+                          disabled={Boolean(editingGame._isSummary)}
+                          className="px-5 py-2 rounded-xl text-xs font-bold bg-cyan-500 hover:bg-cyan-400 disabled:opacity-50 disabled:cursor-wait text-slate-950 transition-all cursor-pointer shadow-lg shadow-cyan-500/20"
                         >
-                          Salvar Alterações
+                          {editingGame._isSummary ? 'Carregando detalhes...' : 'Salvar Alterações'}
                         </button>
                       </div>
                     </div>

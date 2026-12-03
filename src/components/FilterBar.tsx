@@ -29,6 +29,7 @@ export const FilterBar: React.FC = () => {
     { id: 'BrotherGame', label: '🎮 Brother Game (Ports & PT-BR)' },
     { id: '4FNet', label: '🌐 4FNet (Links Diretos)' },
     { id: 'IggGames', label: '🕹️ IGG-Games (MegaUp Direto)' },
+    { id: 'DosGames', label: '👾 MS-DOS (dos.games)' },
     { id: 'Lançamentos', label: `🔥 ${t('filter.launches', 'Lançamentos')}` },
     { id: 'Mais Populares', label: `⭐ ${t('filter.popular', 'Mais Populares')}` },
     { id: 'AAA', label: `💎 ${t('filter.aaa', 'Superproduções (AAA)')}` },
@@ -193,6 +194,7 @@ export const FilterBar: React.FC = () => {
               <option value="torrent" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">💻 {t('filter.torrentPc', 'Torrent PC (.torrent / magnet)')}</option>
               <option value="pkg" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">🎮 {t('filter.pkgConsole', 'Arquivo PKG (PlayStation)')}</option>
               <option value="iso_rom" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">🕹️ Arquivos ISO / ROM (RomsPure / DLPS)</option>
+              <option value="dos" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">👾 MS-DOS Online / .ZIP (dos.games)</option>
             </select>
           </div>
 
@@ -236,6 +238,7 @@ export const FilterBar: React.FC = () => {
               <option value="Brother Game" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">Brother Game</option>
               <option value="4FNet" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">4FNet (Links Diretos)</option>
               <option value="IGG-Games" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">IGG-Games (MegaUp.net)</option>
+              <option value="dos.games" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">dos.games (MS-DOS Online)</option>
               <option value="ElAmigos" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">ElAmigos</option>
             </select>
           </div>

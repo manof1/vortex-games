@@ -1,8 +1,8 @@
 export interface DownloadLink {
   id: string;
   type: 'magnet' | 'torrent' | 'direct' | 'mirror' | 'pkg' | 'pt_br_patch';
-  format?: 'torrent' | 'pkg' | 'direct' | 'magnet' | 'pt_br_patch' | 'iso' | 'rom' | 'nsp' | 'xci' | 'bin/cue';
-  platform?: 'PC' | 'PS4' | 'PS3' | 'PS5' | 'PS1' | 'PS2' | 'PSP' | 'PS Vita' | 'Switch' | 'Nintendo Switch' | 'N64' | 'GBA' | 'GameCube' | 'Wii' | 'Emulador';
+  format?: 'torrent' | 'pkg' | 'direct' | 'magnet' | 'pt_br_patch' | 'iso' | 'rom' | 'nsp' | 'xci' | 'bin/cue' | 'dos_play' | 'dos_zip';
+  platform?: 'PC' | 'MS-DOS' | 'PS4' | 'PS3' | 'PS5' | 'PS1' | 'PS2' | 'PSP' | 'PS Vita' | 'Switch' | 'Nintendo Switch' | 'N64' | 'GBA' | 'GameCube' | 'Wii' | 'Emulador';
   label: string;
   url: string;
   seeders?: number;
@@ -163,7 +163,7 @@ export interface Game {
   hasPkgFormat?: boolean; // Possui versão instalável PKG (TheZukoStore/PlayStation)
   hasPcTorrent?: boolean; // Possui versão Torrent PC (FitGirl/Tapochek)
   titleId?: string; // Ex: CUSA-34388 (ZukoStore CUSA ID)
-  sourceOrigin?: 'TheZukoStore' | 'Tapochek.net' | 'FitGirl' | 'Scene' | 'Multi-Tracker' | '4FNet' | 'BrotherGame' | 'IGG-Games';
+  sourceOrigin?: 'TheZukoStore' | 'Tapochek.net' | 'FitGirl' | 'Scene' | 'Multi-Tracker' | '4FNet' | 'BrotherGame' | 'IGG-Games' | 'DosGames';
   originalTrackerUrl?: string; // Link da fonte original (Tapochek / ZukoStore)
   cheats?: GameCheat[]; // Códigos e cheats puxados do GameFAQs/WeMod/API
   mods?: GameMod[]; // Mods populares do Nexus Mods (https://www.nexusmods.com/)
@@ -175,6 +175,7 @@ export interface Game {
   installNotes?: string; // Notas e dicas específicas de instalação do lançamento
   lastCheatsSync?: string; // Data ISO da última verificação/sincronização de cheats
   cheatsSyncStatus?: 'synced' | 'pending' | 'custom'; // Status de sincronização
+  _isSummary?: boolean; // Indica objeto resumido do catálogo antes da hidratação completa
 }
 
 export type LibraryStatus = 'wishlist' | 'playing' | 'completed' | 'backlog' | 'downloaded';
@@ -231,7 +232,7 @@ export interface FilterState {
   sizeRange: string;
   sortBy: 'latest' | 'popular' | 'rating' | 'downloads' | 'sizeAsc' | 'sizeDesc' | 'top_rating' | 'top_critic' | 'top_user' | 'top_views' | 'top_downloads';
   onlyPtBr?: boolean; // Exibir apenas jogos dublados ou legendados em PT-BR
-  formatFilter?: 'all' | 'torrent' | 'pkg' | 'iso_rom'; // Filtrar por formato específico (Torrent PC vs PKG Console vs ISO/ROM)
+  formatFilter?: 'all' | 'torrent' | 'pkg' | 'iso_rom' | 'dos'; // Filtrar por formato específico (Torrent PC vs PKG Console vs ISO/ROM vs MS-DOS)
   yearRange?: 'all' | '2024-2026' | '2020-2023' | '2015-2019' | 'retro'; // Filtro por Faixa de Ano
   platform?: 'all' | 'pc' | 'playstation' | 'nintendo' | 'retro'; // Filtro por Plataforma / Console
   minRating?: number; // Filtro de nota mínima (ex: 4.5+)

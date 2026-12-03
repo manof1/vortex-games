@@ -19,7 +19,8 @@ import {
   Smartphone,
   RefreshCw,
   Zap,
-  Award
+  Award,
+  FolderArchive
 } from 'lucide-react';
 import { useGame } from '../context/GameContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -44,6 +45,8 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({ onClose }) => {
     incrementDownload, 
     setActiveGame,
     setIsAdminOpen,
+    isCreator,
+    openCreatorLab,
     isLoggedIn,
     logout,
     setIsAuthModalOpen,
@@ -65,7 +68,7 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({ onClose }) => {
   const [platformInput, setPlatformInput] = useState(userProfile.preferredPlatform);
 
   // Available Avatar Seeds
-  const avatarSeeds = ['GamerPro', 'CyberVortex', 'ShadowKnight', 'PixelWarrior', 'FitGirlFan', 'RetroMaster'];
+  const avatarSeeds = ['GamerPro', 'CyberBox161', 'ShadowKnight', 'PixelWarrior', 'FitGirlFan', 'RetroMaster'];
 
   // User comments & text reviews
   const userReviews = comments.filter(c => 
@@ -207,7 +210,7 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({ onClose }) => {
     const link = game.downloadLinks.find((l: any) => l.type === 'magnet' || l.type === 'torrent') || game.downloadLinks[0];
     if (link) {
       if (link.type === 'magnet' || link.url?.startsWith('magnet:')) {
-        const cleanUrl = sanitizeMagnetLink(link.url, `${game.title} [${game.repackInfo?.repacker || 'Vortex'}]`);
+        const cleanUrl = sanitizeMagnetLink(link.url, `${game.title} [${game.repackInfo?.repacker || 'BOX161 TORRENT'}]`);
         window.location.href = cleanUrl;
       } else {
         window.open(link.url, '_blank');
@@ -356,8 +359,22 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({ onClose }) => {
             </nav>
           </div>
 
-          {/* Quick Access to Admin Panel */}
-          <div className="pt-4 border-t border-slate-800/80">
+          {/* Quick Access to Admin Panel & Test Lab GitHub Updater */}
+          <div className="pt-4 border-t border-slate-800/80 space-y-2">
+            {isCreator && (
+              <button
+                onClick={() => {
+                  onClose();
+                  openCreatorLab('github');
+                }}
+                className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-black bg-gradient-to-r from-emerald-500/20 to-cyan-500/20 border border-emerald-500/40 text-emerald-300 hover:text-white hover:border-emerald-400 transition-all cursor-pointer shadow-sm"
+                title="Abrir Ambiente de Testes direto nos arquivos para atualizar o GitHub"
+              >
+                <FolderArchive className="w-3.5 h-3.5 text-emerald-400" />
+                <span>Atualizar GitHub (Arquivos)</span>
+              </button>
+            )}
+
             <button
               onClick={() => {
                 onClose();

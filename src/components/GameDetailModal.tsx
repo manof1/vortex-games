@@ -38,7 +38,8 @@ import {
   BookOpen,
   Wrench,
   Shield,
-  FolderArchive
+  FolderArchive,
+  RefreshCw
 } from 'lucide-react';
 import { Game, LibraryStatus, GameLocalization } from '../types';
 import { useGame } from '../context/GameContext';
@@ -92,7 +93,8 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
     isCreator,
     openCanIRunIt,
     openUtilities,
-    updateGame
+    updateGame,
+    hydratingGameId
   } = useGame();
 
   // Contabiliza 1 acesso real sempre que o usuário abre este jogo
@@ -109,7 +111,7 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
       setActiveTab(activeGameInitialTab);
     }
   }, [activeGameInitialTab, game?.id]);
-  const [selectedPlatformTab, setSelectedPlatformTab] = useState<'ALL' | 'PC' | 'PLAYSTATION' | 'NINTENDO' | 'EMULATORS'>('ALL');
+  const [selectedPlatformTab, setSelectedPlatformTab] = useState<'ALL' | 'PC' | 'DOS' | 'PLAYSTATION' | 'NINTENDO' | 'EMULATORS'>('ALL');
   const [copiedMagnet, setCopiedMagnet] = useState(false);
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
   const [isScannerOpen, setIsScannerOpen] = useState(false);
@@ -153,10 +155,14 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
 
   // Categorias de Plataformas detectadas no perfil canônico deste jogo
   const platformCategories = React.useMemo(() => {
-    const result: { id: 'PC' | 'PLAYSTATION' | 'NINTENDO'; label: string; count: number; icon: any; color: string }[] = [];
+    const result: { id: 'PC' | 'DOS' | 'PLAYSTATION' | 'NINTENDO'; label: string; count: number; icon: any; color: string }[] = [];
     
     const pcLinks = cleanDownloadLinks.filter(l => 
       l.platform === 'PC' || l.type === 'magnet' || l.type === 'torrent' || l.format === 'torrent'
+    );
+
+    const dosLinks = cleanDownloadLinks.filter(l =>
+      l.platform === 'MS-DOS' || l.format === 'dos_play' || l.format === 'dos_zip'
     );
 
     const playstationLinks = cleanDownloadLinks.filter(l => 
@@ -172,6 +178,9 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
     if (pcLinks.length > 0 || game.hasPcTorrent) {
       result.push({ id: 'PC', label: 'PC Windows', count: pcLinks.length || 1, icon: Monitor, color: 'text-cyan-400' });
     }
+    if (dosLinks.length > 0 || game.sourceOrigin === 'DosGames' || (game.platform || '').toLowerCase() === 'ms-dos') {
+      result.push({ id: 'DOS', label: 'MS-DOS', count: dosLinks.length || 1, icon: Tv, color: 'text-amber-400' });
+    }
     if (playstationLinks.length > 0 || game.hasPkgFormat || game.categories?.some(c => c.toLowerCase().includes('playstation') || c.startsWith('PS'))) {
       result.push({ id: 'PLAYSTATION', label: 'PlayStation', count: playstationLinks.length || 1, icon: Gamepad2, color: 'text-purple-400' });
     }
@@ -180,9 +189,14 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
     }
 
     return result;
-  }, [cleanDownloadLinks, game.hasPcTorrent, game.hasPkgFormat, game.categories]);
+  }, [cleanDownloadLinks, game.hasPcTorrent, game.hasPkgFormat, game.categories, game.sourceOrigin, game.platform]);
 
   const repackerName = game.repackInfo?.repacker || '';
+  const isDosRelease =
+    game.sourceOrigin === 'DosGames' ||
+    game.id.startsWith('dos-') ||
+    (game.platform || '').toLowerCase() === 'ms-dos' ||
+    cleanDownloadLinks.some(l => l.format === 'dos_play' || l.format === 'dos_zip' || l.platform === 'MS-DOS');
   const hasMegaUpLink = cleanDownloadLinks.some(l => (l.hostName || '').toLowerCase().includes('megaup'));
   const megaUpPartsCount = cleanDownloadLinks.filter(l => (l.hostName || '').toLowerCase().includes('megaup')).length;
   const isDirectRelease =
@@ -255,14 +269,19 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
     }
   };
 
+  const isHydratingLinks =
+    hydratingGameId === game.id ||
+    Boolean(game._isSummary && cleanDownloadLinks.some(l => !l.url));
+
   const handleCopyMagnet = (url: string) => {
+    if (!url) return;
     if (!isLoggedIn) {
       openAuthModal('register', '🔒 Crie sua conta gratuita ou faça login para copiar links magnet e liberar downloads.');
       return;
     }
     incrementDownload(game.id);
     const cleanUrl = url.startsWith('magnet:')
-      ? sanitizeMagnetLink(url, `${game.title} [${game.repackInfo?.repacker || 'Vortex'}]`)
+      ? sanitizeMagnetLink(url, `${game.title} [${game.repackInfo?.repacker || 'BOX161 TORRENT'}]`)
       : url;
     navigator.clipboard.writeText(cleanUrl);
     setCopiedMagnet(true);
@@ -270,13 +289,14 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
   };
 
   const handleDownloadClick = (url: string) => {
+    if (!url) return;
     if (!isLoggedIn) {
       openAuthModal('register', '🔒 Crie sua conta gratuita ou faça login para liberar o download e sincronizar seus jogos.');
       return;
     }
     incrementDownload(game.id);
     if (url.startsWith('magnet:')) {
-      const cleanUrl = sanitizeMagnetLink(url, `${game.title} [${game.repackInfo?.repacker || 'Vortex'}]`);
+      const cleanUrl = sanitizeMagnetLink(url, `${game.title} [${game.repackInfo?.repacker || 'BOX161 TORRENT'}]`);
       window.location.href = cleanUrl;
     } else {
       const a = document.createElement('a');
@@ -595,10 +615,10 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
 
               </div>
 
-              {/* Vortex Games Community Rating Strip */}
+              {/* BOX161 TORRENT Community Rating Strip */}
               <div className="pt-2.5 border-t border-slate-800/80 flex items-center justify-between flex-wrap gap-2">
                 <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase">Comunidade Vortex:</span>
+                  <span className="text-[10px] font-bold text-slate-400 uppercase">Comunidade BOX161:</span>
                   {game.totalVotes > 0 ? (
                     <div className="flex items-center gap-1.5 text-amber-400">
                       <Star className="w-3.5 h-3.5 fill-amber-400" />
@@ -907,6 +927,8 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
                               isSelected
                                 ? cat.id === 'PC' 
                                   ? 'bg-cyan-500 text-slate-950 shadow-md shadow-cyan-500/20 font-black'
+                                  : cat.id === 'DOS'
+                                  ? 'bg-amber-400 text-slate-950 shadow-md shadow-amber-400/25 font-black'
                                   : cat.id === 'PLAYSTATION'
                                   ? 'bg-purple-600 text-white shadow-md shadow-purple-600/20 font-black'
                                   : 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20 font-black'
@@ -989,6 +1011,18 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
                           Formatos: NSP, XCI
                         </span>
                       </div>
+
+                      <div className="p-4 rounded-xl bg-slate-900 border border-amber-500/30 space-y-2">
+                        <span className="font-bold text-amber-400 text-xs flex items-center gap-1.5">
+                          <Tv className="w-4 h-4" /> MS-DOS (DOSBox-X / Browser)
+                        </span>
+                        <p className="text-xs text-slate-200">
+                          Jogue direto no navegador via dos.games ou baixe o pacote .ZIP para rodar offline com áudio Sound Blaster no DOSBox-X ou RetroArch.
+                        </p>
+                        <span className="inline-block text-[10px] text-amber-300 bg-amber-950/60 px-2 py-0.5 rounded border border-amber-800 font-mono">
+                          Formatos: Online (Web) / .ZIP (DOSBox)
+                        </span>
+                      </div>
                     </div>
                   </div>
                 )}
@@ -1022,7 +1056,12 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
                 )}
 
                 {/* DOWNLOAD CARDS GRID */}
-                {selectedPlatformTab !== 'EMULATORS' && (
+                {selectedPlatformTab !== 'EMULATORS' && isHydratingLinks ? (
+                  <div className="p-6 rounded-2xl bg-slate-950/70 border border-cyan-500/30 flex items-center justify-center gap-3 text-sm text-cyan-300 font-bold">
+                    <RefreshCw className="w-5 h-5 animate-spin text-cyan-400" />
+                    <span>Carregando links de download e detalhes completos...</span>
+                  </div>
+                ) : selectedPlatformTab !== 'EMULATORS' && (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     
                     {/* BUTTON 1: TORRENT PC (MAGNET) */}
@@ -1119,10 +1158,93 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
                       </div>
                     ))}
 
+                    {/* BUTTON 1A: MS-DOS JOGAR ONLINE & DOWNLOAD .ZIP (dos.games) */}
+                    {(selectedPlatformTab === 'ALL' || selectedPlatformTab === 'DOS') &&
+                      cleanDownloadLinks
+                        .filter(l => l.format === 'dos_play' || l.format === 'dos_zip' || l.platform === 'MS-DOS')
+                        .map(link => {
+                          const isPlayOnline = link.format === 'dos_play';
+                          const isSafeUrl =
+                            link.url.startsWith('https://dos.games/') ||
+                            link.url.startsWith('/api/dos-games');
+                          if (!isSafeUrl) return null;
+
+                          return (
+                            <div
+                              key={link.id}
+                              className={`p-5 rounded-2xl bg-gradient-to-br ${
+                                isPlayOnline
+                                  ? 'from-slate-950 via-slate-900 to-amber-950/40 border-2 border-amber-400/60'
+                                  : 'from-slate-950 via-slate-900 to-emerald-950/40 border-2 border-emerald-500/50'
+                              } space-y-3 flex flex-col justify-between shadow-xl`}
+                            >
+                              <div className="space-y-1.5">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span
+                                    className={`px-2 py-0.5 rounded text-[10px] font-black uppercase flex items-center gap-1 ${
+                                      isPlayOnline
+                                        ? 'bg-amber-400 text-slate-950'
+                                        : 'bg-emerald-500 text-slate-950'
+                                    }`}
+                                  >
+                                    {isPlayOnline ? '👾 JOGAR ONLINE (MS-DOS)' : '📦 PACOTE MS-DOS (.ZIP)'}
+                                  </span>
+                                  <span className="text-xs text-amber-300 font-mono font-bold">
+                                    {link.hostName || 'dos.games'}
+                                  </span>
+                                </div>
+
+                                <h5 className="text-sm font-bold text-white font-display">
+                                  {link.label}
+                                </h5>
+
+                                <div className="flex items-center gap-2 text-xs text-slate-400 flex-wrap">
+                                  <span>Tamanho: <strong className="text-white font-mono">{link.size}</strong></span>
+                                  <span>•</span>
+                                  <span>Compatível: <strong className="text-amber-300">{link.firmware || 'Browser / DOSBox'}</strong></span>
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-2 pt-2">
+                                {isPlayOnline ? (
+                                  <a
+                                    href={link.url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    onClick={() => incrementDownload(game.id)}
+                                    className="flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-xl font-black text-xs bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-slate-950 shadow-md shadow-amber-500/30 transition-all transform hover:scale-[1.02] cursor-pointer"
+                                  >
+                                    <ExternalLink className="w-4 h-4 stroke-[2.5]" />
+                                    <span>Jogar Agora no Navegador (dos.games)</span>
+                                  </a>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDownloadClick(link.url)}
+                                    className="flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-xl font-black text-xs bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 shadow-md shadow-emerald-500/30 transition-all transform hover:scale-[1.02] cursor-pointer"
+                                  >
+                                    <Download className="w-4 h-4 stroke-[2.5]" />
+                                    <span>Baixar Pacote .ZIP (DOSBox)</span>
+                                  </button>
+                                )}
+
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopyMagnet(link.url.startsWith('/') ? `${window.location.origin}${link.url}` : link.url)}
+                                  className="p-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-all shrink-0 cursor-pointer"
+                                  title="Copiar Link"
+                                >
+                                  {copiedMagnet ? <CheckCircle2 className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+
                     {/* BUTTON 1B: DOWNLOAD DIRETO / PORT PC NATIVO (BROTHER GAME & STANDALONE) */}
                     {(selectedPlatformTab === 'ALL' || selectedPlatformTab === 'PC') &&
                       cleanDownloadLinks
-                        .filter(l => (l.type === 'direct' || l.format === 'direct') && (l.platform === 'PC' || !l.platform))
+                        .filter(l => (l.type === 'direct' || l.format === 'direct') && (l.platform === 'PC' || !l.platform) && l.format !== 'dos_play' && l.format !== 'dos_zip')
                         .map(link => (
                         <div 
                           key={link.id}
@@ -1427,7 +1549,7 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
 
 
               {/* Other Links & Mirrors (Servidores Alternativos com Links Diretos nos Botões) */}
-              {cleanDownloadLinks.filter(l => (l.type === 'direct' || l.type === 'mirror') && !((l.type === 'direct' || l.format === 'direct') && (l.platform === 'PC' || !l.platform))).length > 0 && (
+              {cleanDownloadLinks.filter(l => (l.type === 'direct' || l.type === 'mirror') && !((l.type === 'direct' || l.format === 'direct') && (l.platform === 'PC' || !l.platform)) && l.format !== 'dos_play' && l.format !== 'dos_zip' && l.platform !== 'MS-DOS').length > 0 && (
                 <div className="space-y-3 pt-2">
                   <div className="flex items-center justify-between">
                     <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
@@ -1438,7 +1560,7 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-                    {cleanDownloadLinks.filter(l => (l.type === 'direct' || l.type === 'mirror') && !((l.type === 'direct' || l.format === 'direct') && (l.platform === 'PC' || !l.platform))).map((link) => (
+                    {cleanDownloadLinks.filter(l => (l.type === 'direct' || l.type === 'mirror') && !((l.type === 'direct' || l.format === 'direct') && (l.platform === 'PC' || !l.platform)) && l.format !== 'dos_play' && l.format !== 'dos_zip' && l.platform !== 'MS-DOS').map((link) => (
                       <div 
                         key={link.id}
                         className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800 flex items-center justify-between gap-3 hover:border-slate-700 transition-all"
@@ -1734,7 +1856,9 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
                   <h5 className="text-sm font-bold text-white flex items-center gap-2">
                     <FolderArchive className="w-4 h-4 text-cyan-400 shrink-0" />
                     <span>
-                      {isConsoleRelease
+                      {isDosRelease
+                        ? 'Passo a Passo para Clássico MS-DOS (Navegador & DOSBox)'
+                        : isConsoleRelease
                         ? 'Passo a Passo para Consoles e Emuladores'
                         : isPortRelease
                         ? 'Passo a Passo para Port Nativo PC'
@@ -1748,7 +1872,19 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
                   </span>
                 </div>
 
-                {isConsoleRelease ? (
+                {isDosRelease ? (
+                  <ol className="space-y-3 text-xs sm:text-sm text-slate-300 leading-relaxed">
+                    <li>
+                      <strong className="text-white">01. Jogue Instantaneamente Online:</strong> Clique em <strong className="text-amber-300">Jogar Agora no Navegador (dos.games)</strong> na aba Downloads para rodar o jogo direto pelo emulador web com suporte a saves locais e controles virtuais.
+                    </li>
+                    <li>
+                      <strong className="text-white">02. Baixe o Pacote Offline (.ZIP):</strong> Caso prefira jogar offline no PC, Linux, Mac ou Android, clique em <strong className="text-emerald-300">Baixar Pacote .ZIP (DOSBox)</strong>.
+                    </li>
+                    <li>
+                      <strong className="text-white">03. Executando no DOSBox / RetroArch:</strong> Extraia o <span className="font-mono text-slate-200">.zip</span> para uma pasta (ex: <span className="font-mono text-cyan-300">C:\DOS\{game.slug}</span>) e arraste o executável principal (<span className="font-mono text-slate-200">.EXE / .COM / .BAT</span>) sobre o ícone do <strong>DOSBox-X</strong> ou abra o arquivo direto pelo núcleo <strong>DOSBox-Pure</strong> no RetroArch.
+                    </li>
+                  </ol>
+                ) : isConsoleRelease ? (
                   <ol className="space-y-3 text-xs sm:text-sm text-slate-300 leading-relaxed">
                     <li>
                       <strong className="text-white">01. Escolha o formato correto:</strong> Baixe o arquivo <strong className="text-purple-300">.PKG</strong> se for instalar em PlayStation desbloqueado (HEN/GoldHEN), ou baixe <strong className="text-emerald-300">.ISO / .NSP / .XCI / .ROM</strong> para jogar em emuladores no PC ou celular.

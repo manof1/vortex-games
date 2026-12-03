@@ -1,4 +1,5 @@
-import React, { useState, Component, ErrorInfo, ReactNode } from 'react';
+import React, { useState, useEffect, Component, ErrorInfo, ReactNode } from 'react';
+import { GitHubUpdateTab } from './GitHubUpdateTab';
 import { 
   X, 
   ArrowLeft, 
@@ -38,7 +39,8 @@ import {
   Globe,
   Languages,
   Volume2,
-  Link as LinkIcon
+  Link as LinkIcon,
+  FolderArchive
 } from 'lucide-react';
 import { PkgGame, getStoredPkgGames, savePkgGames, resetPkgGamesToDefault, updateStoredPkgGame, deleteStoredPkgGame } from '../data/pkgTestLabGames';
 import { 
@@ -154,13 +156,19 @@ export const PkgTestLabModal: React.FC<PkgTestLabModalProps> = ({ isOpen, onClos
     }
   });
 
-  // Visão principal: 'catalog' | 'editor'
-  const [currentTab, setCurrentTab] = useState<'catalog' | 'editor'>('catalog');
+  // Visão principal: 'catalog' | 'editor' | 'github'
+  const [currentTab, setCurrentTab] = useState<'catalog' | 'editor' | 'github'>('catalog');
   // Modo no editor: 'form' | 'preview'
   const [editorSubTab, setEditorSubTab] = useState<'form' | 'preview'>('form');
 
   // Integração com jogos da loja Vortex
-  const { games: storeGames, addGame, updateGame, deleteGame: deleteStoreGame } = useGame();
+  const { games: storeGames, addGame, updateGame, deleteGame: deleteStoreGame, pkgLabInitialTab } = useGame();
+
+  useEffect(() => {
+    if (isOpen && pkgLabInitialTab) {
+      setCurrentTab(pkgLabInitialTab);
+    }
+  }, [isOpen, pkgLabInitialTab]);
   const [catalogSource, setCatalogSource] = useState<'store' | 'lab'>('store');
   const [editingStoreGameId, setEditingStoreGameId] = useState<string | null>(null);
   const [storeFilterPlatform, setStoreFilterPlatform] = useState<'consoles' | 'all' | 'playstation' | 'nintendo' | 'pc'>('consoles');
@@ -962,10 +970,10 @@ export const PkgTestLabModal: React.FC<PkgTestLabModalProps> = ({ isOpen, onClos
 
   // Excluir jogo do catálogo oficial da loja e do Supabase
   const handleDeleteStoreGame = async (gameId: string, title: string) => {
-    if (window.confirm(`Tem certeza que deseja remover "${title}" do catálogo oficial do Portal Vortex?`)) {
+    if (window.confirm(`Tem certeza que deseja remover "${title}" do catálogo oficial do BOX161 TORRENT?`)) {
       deleteStoreGame(gameId);
       await deleteGameFromSupabase(gameId);
-      showNotification(`🗑️ Jogo "${title}" excluído do Portal Vortex e do banco de dados Supabase!`);
+      showNotification(`🗑️ Jogo "${title}" excluído do BOX161 TORRENT e do banco de dados Supabase!`);
     }
   };
 
@@ -1061,7 +1069,7 @@ export const PkgTestLabModal: React.FC<PkgTestLabModalProps> = ({ isOpen, onClos
         releaseYear: formReleaseYear,
         releaseDate: `${formReleaseYear}`,
         developer: formDeveloper.trim() || 'PlayStation Scene',
-        publisher: formPublisher.trim() || 'Vortex Archive',
+        publisher: formPublisher.trim() || 'BOX161 Archive',
         genres: formGenres.length > 0 ? formGenres : ['Ação', 'Clássico'],
         gamefaqsRating: formGamefaqsRating,
         gamefaqsDifficulty: 'Just Right',
@@ -1072,7 +1080,7 @@ export const PkgTestLabModal: React.FC<PkgTestLabModalProps> = ({ isOpen, onClos
         gamefaqsImagesUrl: formGamefaqsImagesUrl.trim() || undefined,
         gamefaqsCheatsUrl: formGamefaqsCheatsUrl.trim() || `https://gamefaqs.gamespot.com/${cleanPlatform}/search?game=${encodeURIComponent(formTitle)}+cheats`,
         nexusModsUrl: formNexusModsUrl.trim() || getNexusModsGameInfo(formTitle).hubUrl,
-        tags: [formPlatform, formFormat || 'PKG', 'GameFAQs', 'VortexGames'],
+        tags: [formPlatform, formFormat || 'PKG', 'GameFAQs', 'BOX161 TORRENT'],
         cheats: formCheats,
         mods: formMods,
         downloadLinks: canonicalLinks
@@ -1109,7 +1117,7 @@ export const PkgTestLabModal: React.FC<PkgTestLabModalProps> = ({ isOpen, onClos
         releaseYear: formReleaseYear,
         releaseDate: `${formReleaseYear}`,
         developer: formDeveloper.trim() || 'PlayStation Scene',
-        publisher: formPublisher.trim() || 'Vortex Archive',
+        publisher: formPublisher.trim() || 'BOX161 Archive',
         rating: existingStoreGame?.rating || 0,
         totalVotes: existingStoreGame?.totalVotes || 0,
         repackInfo: {
@@ -1126,7 +1134,7 @@ export const PkgTestLabModal: React.FC<PkgTestLabModalProps> = ({ isOpen, onClos
           recommended: { os: `${formPlatform} ou Emulador`, processor: 'Quad Core 3.5GHz', memory: '8 GB RAM', graphics: 'DirectX 12', storage: cleanSize || '8 GB', directx: '12' }
         },
         screenshots: finalScreenshots,
-        tags: [formPlatform, formFormat || 'PKG', 'GameFAQs', 'VortexGames'],
+        tags: [formPlatform, formFormat || 'PKG', 'GameFAQs', 'BOX161 TORRENT'],
         downloadsCount: existingStoreGame?.downloadsCount || 0,
         viewsCount: existingStoreGame?.viewsCount || 0,
         createdAt: existingStoreGame?.createdAt || new Date().toISOString(),
@@ -1351,6 +1359,22 @@ export const PkgTestLabModal: React.FC<PkgTestLabModalProps> = ({ isOpen, onClos
                 <span>+ Nova Publicação</span>
               </button>
 
+              <button
+                onClick={() => {
+                  setSelectedGame(null);
+                  setCurrentTab('github');
+                }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                  currentTab === 'github'
+                    ? 'bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 shadow-md'
+                    : 'text-emerald-300 hover:text-white hover:bg-emerald-500/15'
+                }`}
+                title="Baixar todos os arquivos atualizados do site para enviar ao GitHub"
+              >
+                <FolderArchive className="w-3.5 h-3.5" />
+                <span>Atualizar GitHub</span>
+              </button>
+
               {editingGameId && currentTab === 'editor' && (
                 <button
                   onClick={() => setCurrentTab('editor')}
@@ -1390,6 +1414,11 @@ export const PkgTestLabModal: React.FC<PkgTestLabModalProps> = ({ isOpen, onClos
             </button>
           </div>
         </div>
+
+        {/* ========================================================================= */}
+        {/* VIEW 0: CENTRAL DE ATUALIZAÇÃO DO GITHUB (TODOS OS ARQUIVOS DO PROJETO)   */}
+        {/* ========================================================================= */}
+        {currentTab === 'github' && <GitHubUpdateTab />}
 
         {/* ========================================================================= */}
         {/* VIEW 1: CRIADOR & EDITOR DE PUBLICAÇÃO COM PRÉVIA DA PÁGINA E ENVIAR       */}
@@ -2906,7 +2935,7 @@ export const PkgTestLabModal: React.FC<PkgTestLabModalProps> = ({ isOpen, onClos
                       ) : (
                         <Send className="w-4 h-4" />
                       )}
-                      <span>{isSavingToSupabase ? 'Salvando no Supabase...' : (editingGameId ? '✓ Salvar Alterações no Supabase' : '🚀 Publicar no Supabase & Vortex')}</span>
+                      <span>{isSavingToSupabase ? 'Salvando no Supabase...' : (editingGameId ? '✓ Salvar Alterações no Supabase' : '🚀 Publicar no Supabase & BOX161')}</span>
                     </button>
                   </div>
                 </div>
@@ -3241,7 +3270,7 @@ export const PkgTestLabModal: React.FC<PkgTestLabModalProps> = ({ isOpen, onClos
                       {isSavingToSupabase
                         ? 'Gravando no Supabase (Nuvem)...'
                         : (editingStoreGameId 
-                            ? '🚀 Salvar no Supabase & Portal Vortex' 
+                            ? '🚀 Salvar no Supabase & BOX161 TORRENT' 
                             : (editingGameId ? '✓ Salvar Alterações no Supabase' : '🚀 Salvar e Publicar no Supabase'))}
                     </span>
                   </button>
@@ -3673,7 +3702,7 @@ export const PkgTestLabModal: React.FC<PkgTestLabModalProps> = ({ isOpen, onClos
 
                     <div className="pt-4 border-t border-slate-800/80 flex items-center justify-between text-xs text-slate-400 flex-wrap gap-2">
                       <span>Desenvolvedora: <strong className="text-slate-200">{selectedGame.developer || 'PlayStation Scene'}</strong></span>
-                      <span>Publicadora: <strong className="text-slate-200">{selectedGame.publisher || 'Vortex Archive'}</strong></span>
+                      <span>Publicadora: <strong className="text-slate-200">{selectedGame.publisher || 'BOX161 Archive'}</strong></span>
                     </div>
                   </div>
 
@@ -3749,7 +3778,7 @@ export const PkgTestLabModal: React.FC<PkgTestLabModalProps> = ({ isOpen, onClos
                         }`}
                       >
                         <Globe className="w-3.5 h-3.5 text-purple-300" />
-                        <span>🎮 Jogos Publicados no Portal Vortex ({storeGames.length})</span>
+                        <span>🎮 Jogos Publicados no BOX161 TORRENT ({storeGames.length})</span>
                       </button>
 
                       <button
@@ -3827,7 +3856,7 @@ export const PkgTestLabModal: React.FC<PkgTestLabModalProps> = ({ isOpen, onClos
                   ) : (
                     <div className="flex items-center gap-2 text-xs text-slate-400">
                       <span className="font-semibold text-white">
-                        {filteredStoreGames.length} {filteredStoreGames.length === 1 ? 'jogo encontrado' : 'jogos encontrados'} no Portal Vortex
+                        {filteredStoreGames.length} {filteredStoreGames.length === 1 ? 'jogo encontrado' : 'jogos encontrados'} no BOX161 TORRENT
                       </span>
                       <span>• Escolha qualquer um para editar, gerenciar cheats/mods ou excluir:</span>
                     </div>
@@ -3977,7 +4006,7 @@ export const PkgTestLabModal: React.FC<PkgTestLabModalProps> = ({ isOpen, onClos
                                   <button
                                     onClick={() => handleDeleteStoreGame(storeGame.id, storeGame.title)}
                                     className="py-1.5 px-2 rounded-xl bg-slate-800 hover:bg-rose-600 text-rose-400 hover:text-white text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1"
-                                    title="Excluir este jogo do Portal Vortex"
+                                    title="Excluir este jogo do BOX161 TORRENT"
                                   >
                                     <Trash2 className="w-3 h-3" />
                                     <span>Excluir</span>

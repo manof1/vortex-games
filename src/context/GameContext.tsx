@@ -11,6 +11,7 @@ import {
 } from '../services/autoSyncService';
 import {
   fetchGamesFromSupabase,
+  fetchGameDetailFromSupabase,
   upsertGameToSupabase,
   updateGameStatsInSupabase,
   deleteGameFromSupabase,
@@ -35,6 +36,8 @@ interface GameContextType {
   setFilters: React.Dispatch<React.SetStateAction<FilterState>>;
   activeGame: Game | null;
   setActiveGame: (game: Game | null) => void;
+  hydratingGameId: string | null;
+  hydrateGameById: (gameId: string) => Promise<Game | null>;
   isLibraryOpen: boolean;
   setIsLibraryOpen: (open: boolean) => void;
   isAdminOpen: boolean;
@@ -51,9 +54,11 @@ interface GameContextType {
   isCreator: boolean;
   isPkgLabOpen: boolean;
   setIsPkgLabOpen: (open: boolean) => void;
+  pkgLabInitialTab: 'catalog' | 'editor' | 'github';
+  setPkgLabInitialTab: (tab: 'catalog' | 'editor' | 'github') => void;
   isCreatorAuthOpen: boolean;
   setIsCreatorAuthOpen: (open: boolean) => void;
-  openCreatorLab: () => void;
+  openCreatorLab: (initialTab?: 'catalog' | 'editor' | 'github') => void;
   userProfile: UserProfile;
   updateUserProfile: (profile: Partial<UserProfile>) => void;
   isLoggedIn: boolean;
@@ -348,7 +353,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (dl.url && (dl.type === 'magnet' || dl.url.startsWith('magnet:?'))) {
           return {
             ...dl,
-            url: sanitizeMagnetLink(dl.url, `${g.title} [${g.repackInfo?.repacker || 'Vortex'}]`)
+            url: sanitizeMagnetLink(dl.url, `${g.title} [${g.repackInfo?.repacker || 'BOX161 TORRENT'}]`)
           };
         }
         return dl;
@@ -675,6 +680,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [authModalMode, setAuthModalMode] = useState<'login' | 'register'>('login');
   const [authModalNotice, setAuthModalNotice] = useState<string>('');
   const [isPkgLabOpen, setIsPkgLabOpen] = useState(false);
+  const [pkgLabInitialTab, setPkgLabInitialTab] = useState<'catalog' | 'editor' | 'github'>('catalog');
   const [isCreatorAuthOpen, setIsCreatorAuthOpen] = useState(false);
   const [activeGameInitialTab, setActiveGameInitialTab] = useState<'downloads' | 'instructions' | 'specs' | 'screenshots' | 'localizations'>('downloads');
 
@@ -691,6 +697,60 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setIsCanIRunItOpenState(false);
     setIsUtilitiesOpenState(false);
   };
+
+  const [hydratingGameId, setHydratingGameId] = useState<string | null>(null);
+  const hydratingPromiseMapRef = useRef<Map<string, Promise<Game | null>>>(new Map());
+
+  const hydrateGameById = async (gameId: string): Promise<Game | null> => {
+    if (!gameId) return null;
+    const existing = gamesRef.current.find(g => g.id === gameId);
+    if (existing && !existing._isSummary) {
+      return existing;
+    }
+
+    const inFlight = hydratingPromiseMapRef.current.get(gameId);
+    if (inFlight) return inFlight;
+
+    const promise = (async () => {
+      setHydratingGameId(gameId);
+      try {
+        const detailed = await fetchGameDetailFromSupabase({ id: gameId });
+        if (!detailed) return null;
+
+        const currentInState = gamesRef.current.find(g => g.id === gameId);
+        const merged: Game = {
+          ...detailed,
+          downloadLinks: filterOutRiotPixels(detailed.downloadLinks || []),
+          viewsCount: Math.max(detailed.viewsCount || 0, currentInState?.viewsCount || 0),
+          downloadsCount: Math.max(detailed.downloadsCount || 0, currentInState?.downloadsCount || 0),
+          rating: (currentInState?.totalVotes || 0) > (detailed.totalVotes || 0) ? currentInState!.rating : detailed.rating,
+          totalVotes: Math.max(detailed.totalVotes || 0, currentInState?.totalVotes || 0),
+          _isSummary: false
+        };
+
+        setGames(prev => {
+          const next = prev.map(g => (g.id === gameId ? merged : g));
+          gamesRef.current = next;
+          return next;
+        });
+        setActiveGameState(cur => (cur?.id === gameId ? merged : cur));
+        setCanIRunItGame(cur => (cur?.id === gameId ? merged : cur));
+        return merged;
+      } finally {
+        hydratingPromiseMapRef.current.delete(gameId);
+        setHydratingGameId(cur => (cur === gameId ? null : cur));
+      }
+    })();
+
+    hydratingPromiseMapRef.current.set(gameId, promise);
+    return promise;
+  };
+
+  useEffect(() => {
+    if (activeGame?.id && activeGame._isSummary) {
+      hydrateGameById(activeGame.id);
+    }
+  }, [activeGame?.id, activeGame?._isSummary]);
 
   const setActiveGame = (game: Game | null) => {
     if (game) {
@@ -818,7 +878,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     ))
   );
 
-  const openCreatorLab = () => {
+  const openCreatorLab = (initialTab: 'catalog' | 'editor' | 'github' = 'catalog') => {
+    setPkgLabInitialTab(initialTab);
     if (isCreator) {
       setIsPkgLabOpen(true);
     } else {
@@ -855,7 +916,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       name: userName,
       email: userEmail,
       tag: userTag,
-      joinedDate: found?.joinedDate || (isManof ? 'Criador do Vortex Games' : 'Membro Ativo'),
+      joinedDate: found?.joinedDate || (isManof ? 'Criador do BOX161 TORRENT' : 'Membro Ativo'),
       totalDownloads: userProfile.totalDownloads || 0
     };
 
@@ -898,7 +959,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const updatedProfile: UserProfile = {
       ...userProfile,
       ...newAccount,
-      bio: `Membro cadastrado da comunidade Vortex Games!`,
+      bio: `Membro cadastrado da comunidade BOX161 TORRENT!`,
       totalDownloads: 0
     };
 
@@ -930,10 +991,12 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const openCanIRunIt = (game?: Game | null) => {
-    if (game) {
-      setCanIRunItGame(game);
-    } else if (activeGame) {
-      setCanIRunItGame(activeGame);
+    const target = game || activeGame || null;
+    if (target) {
+      setCanIRunItGame(target);
+      if (target._isSummary) {
+        hydrateGameById(target.id);
+      }
     } else {
       setCanIRunItGame(null);
     }
@@ -1040,7 +1103,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const addGame = (newGame: Game) => {
     const finalizedGame: Game = {
       ...newGame,
-      downloadLinks: filterOutRiotPixels(newGame.downloadLinks || [])
+      downloadLinks: filterOutRiotPixels(newGame.downloadLinks || []),
+      _isSummary: false
     };
 
     setGames(prev => [finalizedGame, ...prev]);
@@ -1065,9 +1129,10 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const updateGame = (updatedGame: Game) => {
-    const cleaned = {
+    const cleaned: Game = {
       ...updatedGame,
-      downloadLinks: filterOutRiotPixels(updatedGame.downloadLinks || [])
+      downloadLinks: filterOutRiotPixels(updatedGame.downloadLinks || []),
+      _isSummary: false
     };
     setGames(prev => prev.map(g => (g.id === cleaned.id ? cleaned : g)));
     if (activeGame?.id === cleaned.id) {
@@ -1388,7 +1453,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       library,
       notifications,
       exportedAt: new Date().toISOString(),
-      app: 'VortexGames'
+      app: 'BOX161 TORRENT'
     };
     return JSON.stringify(data, null, 2);
   };
@@ -1421,6 +1486,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setFilters,
         activeGame,
         setActiveGame,
+        hydratingGameId,
+        hydrateGameById,
         isLibraryOpen,
         setIsLibraryOpen,
         isAdminOpen,
@@ -1435,6 +1502,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setIsGameRequestOpen,
         isPkgLabOpen,
         setIsPkgLabOpen,
+        pkgLabInitialTab,
+        setPkgLabInitialTab,
         isCreatorAuthOpen,
         setIsCreatorAuthOpen,
         isCreator,

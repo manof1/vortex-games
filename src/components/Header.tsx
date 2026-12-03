@@ -706,7 +706,7 @@ export const Header: React.FC = () => {
             {isCreator && (
               <button
                 type="button"
-                onClick={openCreatorLab}
+                onClick={() => openCreatorLab('catalog')}
                 className="p-2 rounded-xl text-slate-400 hover:text-purple-400 hover:bg-slate-100 dark:hover:bg-slate-900 transition-all cursor-pointer flex items-center justify-center border border-transparent hover:border-purple-500/30"
                 title="Ambiente de Testes PKG & Consoles (Criador)"
               >

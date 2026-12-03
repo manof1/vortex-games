@@ -1916,6 +1916,315 @@ async function syncIggGamesNewPlusDailyBackfill(params: {
   };
 }
 
+async function hydrateDosGameEntry(params: {
+  rawSlug: string;
+  title: string;
+  coverUrl: string;
+  releaseYear: number;
+  genreRaw: string;
+  createdAtIso: string;
+  existingIds: Set<string>;
+  existingSlugs: Set<string>;
+}) {
+  const { rawSlug, title, coverUrl, releaseYear, genreRaw, createdAtIso, existingIds, existingSlugs } = params;
+  const gameId = `dos-${rawSlug.slice(0, 48)}`;
+
+  let description = `${title} (${releaseYear}) — clássico MS-DOS preservado no acervo dos.games, pronto para jogar online ou baixar pacote .ZIP para DOSBox.`;
+  let developer = 'Clássico MS-DOS';
+  let publisher = 'dos.games Archive';
+  let screenshots = [coverUrl];
+  let sizeLabel = '2.5 MB';
+  let playableZipOk = true;
+
+  try {
+    const [dRes, headRes] = await Promise.all([
+      fetch(`https://dos.games/${rawSlug}`, {
+        headers: { 'User-Agent': BOT_UA },
+        signal: AbortSignal.timeout(6000)
+      }),
+      fetch(`https://dos.games/games/${rawSlug}.zip`, {
+        method: 'HEAD',
+        headers: { 'User-Agent': BOT_UA, Referer: `https://dos.games/${rawSlug}/play` },
+        signal: AbortSignal.timeout(5000)
+      }).catch(() => null)
+    ]);
+
+    if (dRes.ok) {
+      const dHtml = await dRes.text();
+      for (const ld of dHtml.matchAll(/<script[^>]+type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)) {
+        try {
+          const obj = JSON.parse(ld[1]);
+          const types = Array.isArray(obj?.['@type']) ? obj['@type'] : [obj?.['@type']];
+          if (types.includes('VideoGame') || types.includes('WebApplication')) {
+            if (obj.description) description = decodeHtml(String(obj.description));
+            if (obj.creator?.name) developer = decodeHtml(String(obj.creator.name));
+            if (obj.publisher?.name) publisher = decodeHtml(String(obj.publisher.name));
+            break;
+          }
+        } catch {}
+      }
+      const shots = [...new Set([...dHtml.matchAll(/\/screenshots\/[a-zA-Z0-9._/-]+/g)].map(m => `https://dos.games${m[0]}`))].slice(0, 5);
+      if (shots.length > 0) screenshots = shots;
+    }
+
+    if (headRes) {
+      playableZipOk = headRes.ok;
+      if (headRes.ok) {
+        const len = Number(headRes.headers.get('content-length') || 0);
+        if (len > 0) {
+          sizeLabel = len < 1024 * 1024 ? `${Math.max(1, Math.round(len / 1024))} KB` : `${(len / (1024 * 1024)).toFixed(1)} MB`;
+        }
+      }
+    }
+  } catch {}
+
+  const genres = mapGenres(`${title} ${genreRaw}`);
+  const uniqueSlug = ensureUniqueSlug(`${rawSlug}-dos`, 'dos', existingSlugs);
+  existingIds.add(gameId);
+
+  const downloadLinks: any[] = [
+    {
+      id: `dl-dos-play-${rawSlug}`,
+      type: 'direct',
+      format: 'dos_play',
+      platform: 'MS-DOS',
+      label: 'Jogar Online no Navegador (DOSBox · dos.games)',
+      url: `https://dos.games/${rawSlug}/play`,
+      size: 'Instantâneo (Web)',
+      hostName: 'dos.games (Online)',
+      firmware: 'Navegador / DOSBox Web'
+    }
+  ];
+
+  if (playableZipOk) {
+    downloadLinks.push({
+      id: `dl-dos-zip-${rawSlug}`,
+      type: 'direct',
+      format: 'dos_zip',
+      platform: 'MS-DOS',
+      label: 'Baixar Pacote MS-DOS (.zip · DOSBox Offline)',
+      url: `/api/dos-games?action=bundle&slug=${encodeURIComponent(rawSlug)}`,
+      size: sizeLabel,
+      hostName: 'dos.games (.zip)',
+      firmware: 'DOSBox / DOSBox-X / RetroArch'
+    });
+  }
+
+  return {
+    id: gameId,
+    title: title.slice(0, 100),
+    slug: uniqueSlug,
+    cover_url: coverUrl,
+    banner_url: screenshots[0] || coverUrl,
+    short_description: description.slice(0, 180) + (description.length > 180 ? '...' : ''),
+    description,
+    genres,
+    categories: ['DosGames', 'MS-DOS', 'Retrô & Clássicos'],
+    release_year: releaseYear,
+    release_date: String(releaseYear),
+    developer: developer.slice(0, 60),
+    publisher: publisher.slice(0, 60),
+    repacker: 'dos.games (MS-DOS)',
+    version: 'MS-DOS Original + DOSBox',
+    repack_size: sizeLabel,
+    original_size: sizeLabel,
+    crack_status: 'DRM Free',
+    crack_group: 'dos.games Preservation',
+    download_links: downloadLinks,
+    system_requirements: {
+      minimum: {
+        os: 'Qualquer Navegador ou Windows / Linux / Android (DOSBox)',
+        processor: 'Intel 386 / 486 (Emulado)',
+        memory: '16 MB RAM',
+        graphics: 'VGA / SVGA',
+        storage: `${sizeLabel} livres`,
+        directx: 'DOSBox / WebAssembly'
+      },
+      recommended: {
+        os: 'Windows 10/11 ou Browser Moderno',
+        processor: 'Dual-Core 1.5 GHz+',
+        memory: '2 GB RAM',
+        graphics: 'WebGL / OpenGL',
+        storage: `${sizeLabel} livres`,
+        directx: 'DOSBox-X / RetroArch'
+      }
+    },
+    screenshots,
+    rating: 0,
+    total_votes: 0,
+    tags: ['MS-DOS', 'DOSBox', 'Retrô', 'Jogar Online', 'DosGames', ...genres.slice(0, 2)],
+    downloads_count: 0,
+    views_count: 0,
+    has_pt_br_audio: false,
+    has_pt_br_subs: false,
+    has_pc_torrent: false,
+    has_pkg_format: false,
+    source_origin: 'DosGames',
+    platform: 'MS-DOS',
+    created_at: createdAtIso
+  };
+}
+
+function parseDosCatalogPageHtml(html: string) {
+  const cardMatches = [...html.matchAll(/<a[^>]+class="group flex flex-col gap-2[^>]+href="\/([^"?#/]+)"[^>]*>([\s\S]*?)<\/a>/g)];
+  const cards = [];
+  for (const match of cardMatches) {
+    const rawSlug = (match[1] || '').trim().toLowerCase();
+    if (!/^[a-z0-9][a-z0-9-]{0,120}$/.test(rawSlug)) continue;
+    const body = match[2] || '';
+    const title = decodeHtml(body.match(/title="([^"]+)"/)?.[1] || rawSlug.replace(/-/g, ' '));
+    const rawCoverParam = body.match(/url=([^&"]+)/)?.[1] || '';
+    let decodedCover = '';
+    try { decodedCover = decodeURIComponent(rawCoverParam); } catch { decodedCover = rawCoverParam; }
+    const coverUrl = decodedCover.startsWith('http')
+      ? decodedCover
+      : decodedCover.startsWith('/')
+      ? `https://dos.games${decodedCover}`
+      : 'https://images.unsplash.com/photo-1550745165-9bc0b252726f?auto=format&fit=crop&w=800&q=80';
+    const metaRaw = decodeHtml(body.match(/font-mono tracking-tight[^>]*>([^<]+)</)?.[1] || '');
+    const releaseYear = Number(metaRaw.match(/\b(19\d{2}|20\d{2})\b/)?.[1] || 1993);
+    const genreRaw = metaRaw.split('·')[1]?.trim() || 'Action';
+    cards.push({ rawSlug, title, coverUrl, releaseYear, genreRaw });
+  }
+  const pageNums = [...html.matchAll(/page=(\d+)/g)].map(m => Number(m[1]));
+  const maxPage = Math.max(28, ...pageNums);
+  return { cards, maxPage };
+}
+
+async function syncDosGamesNewPlusDailyBackfill(params: {
+  supabase: any;
+  existingIds: Set<string>;
+  existingSlugs: Set<string>;
+  initialCountInDb: number;
+  oldLimit: number;
+}) {
+  const { supabase, existingIds, existingSlugs, initialCountInDb, oldLimit } = params;
+  const rowsToInsert: any[] = [];
+  let newAdded = 0;
+  let oldAdded = 0;
+  let totalAvailable = 1667;
+  let maxPage = 28;
+  const recentCutoffMs = Date.now() - 14 * 24 * 60 * 60 * 1000;
+
+  // Mapear <lastmod> dos sitemaps 1..4 para detectar exatamente o que saiu recentemente
+  const sitemapLastMod = new Map<string, string>();
+  try {
+    const smTexts = await Promise.all(
+      [1, 2, 3, 4].map(n =>
+        fetch(`https://dos.games/sitemap/${n}.xml`, {
+          headers: { 'User-Agent': BOT_UA },
+          signal: AbortSignal.timeout(7000)
+        })
+          .then(r => (r.ok ? r.text() : ''))
+          .catch(() => '')
+      )
+    );
+    for (const xml of smTexts) {
+      for (const m of xml.matchAll(/<url>\s*<loc>https:\/\/dos\.games\/([^<]+)<\/loc>\s*<lastmod>([^<]+)<\/lastmod>/g)) {
+        const s = (m[1] || '').trim().toLowerCase();
+        if (s && m[2]) sitemapLastMod.set(s, m[2]);
+      }
+    }
+  } catch {}
+
+  // 1. TODOS OS JOGOS NOVOS QUE SAÍRAM RECENTEMENTE (página 1 dos jogáveis + lastmod dos últimos 14 dias)
+  try {
+    const p1Res = await fetch('https://dos.games/catalog?playable=1&page=1', {
+      headers: { 'User-Agent': BOT_UA, Accept: 'text/html,application/xhtml+xml' },
+      signal: AbortSignal.timeout(8000)
+    });
+    if (p1Res.ok) {
+      const p1Html = await p1Res.text();
+      const parsed = parseDosCatalogPageHtml(p1Html);
+      maxPage = parsed.maxPage;
+      totalAvailable = Math.max(totalAvailable, (maxPage - 1) * 60 + 40);
+
+      for (const card of parsed.cards) {
+        if (newAdded >= 20) break;
+        const gameId = `dos-${card.rawSlug.slice(0, 48)}`;
+        if (existingIds.has(gameId)) continue;
+
+        const modIso = sitemapLastMod.get(card.rawSlug);
+        const modMs = modIso ? Date.parse(modIso) : 0;
+        if (modMs < recentCutoffMs) continue;
+
+        const row = await hydrateDosGameEntry({
+          ...card,
+          createdAtIso: new Date(modMs).toISOString(),
+          existingIds,
+          existingSlugs
+        });
+        rowsToInsert.push(row);
+        newAdded++;
+        await new Promise(r => setTimeout(r, 150));
+      }
+    }
+  } catch (err: any) {
+    console.error('[dos.games] Erro novos:', err?.message);
+  }
+
+  // 2. UM POUCO DOS MAIS ANTIGOS TODO DIA (caminha da última página até a página 1 puxando +oldLimit/dia)
+  if (oldLimit > 0) {
+    try {
+      const startPage = Math.max(1, maxPage - Math.floor(Math.max(0, initialCountInDb - 40) / 60));
+      for (let page = startPage; page >= 1 && oldAdded < oldLimit; page--) {
+        const res = await fetch(`https://dos.games/catalog?playable=1&page=${page}`, {
+          headers: { 'User-Agent': BOT_UA, Accept: 'text/html,application/xhtml+xml' },
+          signal: AbortSignal.timeout(8000)
+        });
+        if (!res.ok) continue;
+        const html = await res.text();
+        const { cards } = parseDosCatalogPageHtml(html);
+        if (cards.length === 0) continue;
+
+        // Varre do último card da página (mais antigo) em direção ao topo
+        for (let i = cards.length - 1; i >= 0 && oldAdded < oldLimit; i--) {
+          const card = cards[i];
+          const gameId = `dos-${card.rawSlug.slice(0, 48)}`;
+          if (existingIds.has(gameId)) continue;
+
+          const classicCreatedIso = new Date(
+            Date.UTC(Math.max(1985, Math.min(2005, card.releaseYear)), 0, 1)
+          ).toISOString();
+
+          const row = await hydrateDosGameEntry({
+            ...card,
+            createdAtIso: classicCreatedIso,
+            existingIds,
+            existingSlugs
+          });
+          rowsToInsert.push(row);
+          oldAdded++;
+          await new Promise(r => setTimeout(r, 150));
+        }
+      }
+    } catch (err: any) {
+      console.error('[dos.games] Erro backfill antigos:', err?.message);
+    }
+  }
+
+  if (rowsToInsert.length > 0) {
+    const { error } = await supabase.from('games').upsert(rowsToInsert, { onConflict: 'id' });
+    if (error) {
+      for (const row of rowsToInsert) {
+        await supabase.from('games').upsert(row, { onConflict: 'id' });
+      }
+    }
+  }
+
+  const totalNow = initialCountInDb + newAdded + oldAdded;
+  return {
+    site: 'dos.games',
+    repacker: 'dos.games (MS-DOS)',
+    newAdded,
+    oldAdded,
+    totalInDb: totalNow,
+    totalAvailable,
+    archiveCompleted: totalNow >= totalAvailable,
+    oldestCursorUsed: null
+  };
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   const cronSecret = process.env.CRON_SECRET;
   if (cronSecret && req.headers?.authorization !== `Bearer ${cronSecret}`) {
@@ -1964,8 +2273,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     console.log(
       isBackfillActive
-        ? `⏰ [CRON DIÁRIO] Regra ativa até 31/12/2026: Todos os novos + ${oldLimit} antigos/dia (FitGirl, DODI, Brother Game, 4FNet, IGG-Games sem +18)...`
-        : `⏰ [CRON DIÁRIO] Período pós-31/12/2026: Buscando APENAS jogos novos (FitGirl, DODI, Brother Game, 4FNet, IGG-Games sem +18)...`
+        ? `⏰ [CRON DIÁRIO] Regra ativa até 31/12/2026: Todos os novos + ${oldLimit} antigos/dia (FitGirl, DODI, Brother Game, 4FNet, IGG-Games sem +18, dos.games)...`
+        : `⏰ [CRON DIÁRIO] Período pós-31/12/2026: Buscando APENAS jogos novos (FitGirl, DODI, Brother Game, 4FNet, IGG-Games sem +18, dos.games)...`
     );
 
     // 1. Carregar IDs, slugs e cursor mais antigo por repacker do Supabase
@@ -1998,8 +2307,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       from += pageSize;
     }
 
-    // 2. Executar os 5 sites em paralelo (Todos novos + 10 antigos por dia de cada; IGG-Games sem jogos adultos e priorizando MegaUp.net)
-    const [fgStats, dodiStats, bgStats, fourFStats, iggStats] = await Promise.all([
+    // 2. Executar os 6 sites em paralelo (FitGirl, DODI, Brother Game, 4FNet, IGG-Games sem +18 e dos.games MS-DOS)
+    const [fgStats, dodiStats, bgStats, fourFStats, iggStats, dosStats] = await Promise.all([
       syncSiteNewPlusDailyBackfill({
         supabase,
         siteKey: 'fitgirl',
@@ -2057,6 +2366,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         oldestCursorIso: oldestByRepacker['IGG-Games'] || null,
         initialCountInDb: countByRepacker['IGG-Games'] || 0,
         oldLimit
+      }),
+      syncDosGamesNewPlusDailyBackfill({
+        supabase,
+        existingIds,
+        existingSlugs,
+        initialCountInDb: countByRepacker['dos.games (MS-DOS)'] || 0,
+        oldLimit
       })
     ]);
 
@@ -2065,15 +2381,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       dodiStats.newAdded + dodiStats.oldAdded +
       bgStats.newAdded + bgStats.oldAdded +
       fourFStats.newAdded + fourFStats.oldAdded +
-      iggStats.newAdded + iggStats.oldAdded;
+      iggStats.newAdded + iggStats.oldAdded +
+      dosStats.newAdded + dosStats.oldAdded;
 
     return res.status(200).json({
       success: true,
       backfillActive: isBackfillActive,
       backfillEndsAt: BACKFILL_DEADLINE_ISO,
       message: isBackfillActive
-        ? `Regra diária executada (até 31/12/2026): novos + até ${oldLimit} antigos/dia por site (FitGirl, DODI, Brother Game, 4FNet e IGG-Games sem +18).`
-        : `Regra pós-31/12/2026 executada: busca de apenas jogos novos (FitGirl, DODI, Brother Game, 4FNet e IGG-Games sem +18).`,
+        ? `Regra diária executada (até 31/12/2026): novos + até ${oldLimit} antigos/dia por site (FitGirl, DODI, Brother Game, 4FNet, IGG-Games sem +18 e dos.games MS-DOS).`
+        : `Regra pós-31/12/2026 executada: busca de apenas jogos novos (FitGirl, DODI, Brother Game, 4FNet, IGG-Games sem +18 e dos.games MS-DOS).`,
       processed: processedCount,
       oldLimitPerSite: oldLimit,
       summary: {
@@ -2082,6 +2399,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         brothergame: bgStats,
         fourFNet: fourFStats,
         iggGames: iggStats,
+        dosGames: dosStats,
         brotherGameAdded: bgStats.newAdded + bgStats.oldAdded
       },
       timestamp: new Date().toISOString()
