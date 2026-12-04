@@ -181,7 +181,7 @@ export const GitHubUpdateTab: React.FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
           <a
             href="/msdos-update.zip"
-            download="msdos-update.zip"
+            download="box161-atualizacao.zip"
             className="flex items-center justify-between gap-3 p-4 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 shadow-lg shadow-amber-500/20 transition-all group"
           >
             <div className="flex items-center gap-3">
@@ -189,9 +189,9 @@ export const GitHubUpdateTab: React.FC = () => {
                 <Sparkles className="w-5 h-5 stroke-[2.5]" />
               </div>
               <div>
-                <div className="text-sm font-black">Baixar Pacote Rápido MS-DOS (.zip)</div>
+                <div className="text-sm font-black">Baixar Pacote de Atualização (.zip)</div>
                 <div className="text-[11px] font-bold opacity-85">
-                  Apenas ~18 arquivos modificados • Não trava no GitHub!
+                  {MSDOS_KEY_PATHS.size} arquivos atualizados (MS-DOS + Layout + Filtros) • Sempre na última versão
                 </div>
               </div>
             </div>
@@ -230,10 +230,10 @@ export const GitHubUpdateTab: React.FC = () => {
             <strong className="text-white">Extraia o ZIP primeiro:</strong> Clique com o botão direito no arquivo baixado e clique em <strong>"Extrair Tudo"</strong>. Nunca envie o arquivo <code>.zip</code> fechado para o GitHub.
           </li>
           <li>
-            <strong className="text-white">NÃO arraste a pasta inteira de fora:</strong> Se você arrastar a pasta <code>vortex-games</code> ou <code>msdos-update</code> fechada para o GitHub, ele cria uma subpasta errada e o site continua antigo. <strong>Abra a pasta extraída</strong>, entre dentro dela, selecione o que está dentro (<code>api</code>, <code>src</code>, <code>index.html</code>...) e arraste para a tela inicial do seu repositório no GitHub.
+            <strong className="text-white">NÃO arraste a pasta inteira de fora:</strong> Se você arrastar a pasta <code>vortex-games</code> ou <code>box161-atualizacao</code> fechada para o GitHub, ele cria uma subpasta errada e o site continua antigo. <strong>Abra a pasta extraída</strong>, entre dentro dela, selecione o que está dentro (<code>api</code>, <code>src</code>, <code>index.html</code>...) e arraste para a tela inicial do seu repositório no GitHub.
           </li>
           <li>
-            <strong className="text-white">Use o Pacote Rápido MS-DOS:</strong> O pacote completo tem quase 100 arquivos e o GitHub costuma travar em <em>"Processing your files..."</em>. Com o botão laranja <strong>Pacote Rápido MS-DOS</strong> acima, vão só os arquivos novos em segundos!
+            <strong className="text-white">Use o Pacote de Atualização (.zip):</strong> O pacote completo tem mais de 100 arquivos e o GitHub costuma travar em <em>"Processing your files..."</em>. Com o botão laranja <strong>Pacote de Atualização</strong> acima, vão sempre os {MSDOS_KEY_PATHS.size} arquivos mais recentes prontos para o Vercel!
           </li>
         </ol>
       </div>
