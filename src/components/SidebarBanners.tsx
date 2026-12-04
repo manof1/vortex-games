@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { X, ShieldCheck } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 
-const ADSTERRA_IFRAME_DOC = `<!DOCTYPE html>
+const VERCEL_AD_IFRAME_DOC = `<!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8">
@@ -37,10 +37,80 @@ const ADSTERRA_IFRAME_DOC = `<!DOCTYPE html>
 </body>
 </html>`;
 
+const BLOGSPOT_AD_IFRAME_DOC = `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <base target="_blank">
+  <style>
+    * { box-sizing: border-box; }
+    body, html {
+      margin: 0;
+      padding: 0;
+      width: 160px;
+      height: 600px;
+      overflow: hidden;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background: transparent;
+      font-family: sans-serif;
+    }
+  </style>
+</head>
+<body>
+  <script data-cfasync="false" src="https://bauval.org/14/2522d11bee385a762f367748eaec5012"></script>
+</body>
+</html>`;
+
+function isBlogspotHost(hostname: string): boolean {
+  const clean = hostname.trim().toLowerCase();
+  return clean === 'box161torrent.blogspot.com' || clean.endsWith('.blogspot.com');
+}
+
+function detectBlogspotMirror(): boolean {
+  if (typeof window === 'undefined') return false;
+
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const siteParam = (params.get('site') || params.get('origem') || '').trim().toLowerCase();
+    if (siteParam === 'blogspot') return true;
+    if (siteParam === 'vercel') return false;
+
+    if (isBlogspotHost(window.location.hostname)) return true;
+
+    const ancestors = window.location.ancestorOrigins;
+    if (ancestors && ancestors.length > 0) {
+      for (let i = 0; i < ancestors.length; i++) {
+        try {
+          if (isBlogspotHost(new URL(ancestors[i]).hostname)) return true;
+        } catch {
+          // ignore malformed origin
+        }
+      }
+    }
+
+    if (document.referrer) {
+      try {
+        if (isBlogspotHost(new URL(document.referrer).hostname)) return true;
+      } catch {
+        // ignore malformed referrer
+      }
+    }
+  } catch {
+    // ignore browser access errors
+  }
+
+  return false;
+}
+
 export const SidebarBanners: React.FC = () => {
   const [showLeft, setShowLeft] = useState(true);
   const [showRight, setShowRight] = useState(true);
   const { t } = useLanguage();
+
+  const isBlogspot = useMemo(() => detectBlogspotMirror(), []);
+  const adIframeDoc = isBlogspot ? BLOGSPOT_AD_IFRAME_DOC : VERCEL_AD_IFRAME_DOC;
 
   return (
     <>
@@ -73,7 +143,7 @@ export const SidebarBanners: React.FC = () => {
             </div>
             <iframe
               title="Adsterra Ad Left"
-              srcDoc={ADSTERRA_IFRAME_DOC}
+              srcDoc={adIframeDoc}
               width="160"
               height="600"
               className="relative z-10"
@@ -115,7 +185,7 @@ export const SidebarBanners: React.FC = () => {
             </div>
             <iframe
               title="Adsterra Ad Right"
-              srcDoc={ADSTERRA_IFRAME_DOC}
+              srcDoc={adIframeDoc}
               width="160"
               height="600"
               className="relative z-10"
