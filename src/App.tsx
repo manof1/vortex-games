@@ -348,11 +348,10 @@ const MainContent: React.FC = () => {
       {/* Header - Tradicional & Sempre Visível */}
       <Header />
 
-      {/* Banners Laterais Discretos Adsterra (160x600 - Sem Pop-up) */}
-      <SidebarBanners />
-
       {/* Main Content Area */}
-      <main className="flex-1 w-full">
+      <main className="relative flex-1 w-full xl:min-h-[1324px]">
+        {/* Banners Laterais Discretos (2x 160x600 por lado - Sem Pop-up) */}
+        <SidebarBanners />
         {activeGame ? (
           <GameDetailModal game={activeGame} onClose={handleCloseGameDetail} />
         ) : isCanIRunItOpen ? (

@@ -3,22 +3,46 @@ import zipfile
 
 os.makedirs('public', exist_ok=True)
 exclude_dirs = {'.git', 'node_modules', 'dist', '.cache', '__pycache__', 'public'}
-exclude_files = {'vortex-games.zip', 'msdos-update.zip', 'bun.lock'}
+exclude_files = {
+    'vortex-games.zip',
+    'vortex-games-parte1.zip',
+    'vortex-games-parte2.zip',
+    'msdos-update.zip',
+    'bun.lock',
+}
+
+all_project_files = []
+for root, dirs, files in os.walk('.'):
+    dirs[:] = sorted(d for d in dirs if d not in exclude_dirs and not d.startswith('.'))
+    for f in sorted(files):
+        if f in exclude_files or f.endswith('.pyc'):
+            continue
+        filepath = os.path.join(root, f)
+        arcname = os.path.relpath(filepath, '.')
+        all_project_files.append((filepath, arcname))
+
+# Incluir arquivos estáticos públicos essenciais (exceto zips e capturas)
+for pub_file in ('public/robots.txt', 'public/sitemap.xml'):
+    if os.path.isfile(pub_file):
+        all_project_files.append((pub_file, pub_file))
+
+all_project_files.sort(key=lambda item: item[1])
 
 with zipfile.ZipFile('public/vortex-games.zip', 'w', zipfile.ZIP_DEFLATED) as zipf:
-    for root, dirs, files in os.walk('.'):
-        dirs[:] = [d for d in dirs if d not in exclude_dirs and not d.startswith('.')]
-        for f in files:
-            if f in exclude_files or f.endswith('.pyc'):
-                continue
-            filepath = os.path.join(root, f)
-            arcname = os.path.relpath(filepath, '.')
-            zipf.write(filepath, arcname)
+    for filepath, arcname in all_project_files:
+        zipf.write(filepath, arcname)
 
-    # Incluir arquivos estáticos públicos essenciais (exceto zips e capturas)
-    for pub_file in ('public/robots.txt', 'public/sitemap.xml'):
-        if os.path.isfile(pub_file):
-            zipf.write(pub_file, pub_file)
+mid = (len(all_project_files) + 1) // 2
+part1_files = all_project_files[:mid]
+part2_files = all_project_files[mid:]
+
+with zipfile.ZipFile('public/vortex-games-parte1.zip', 'w', zipfile.ZIP_DEFLATED) as z1:
+    for filepath, arcname in part1_files:
+        z1.write(filepath, arcname)
+
+with zipfile.ZipFile('public/vortex-games-parte2.zip', 'w', zipfile.ZIP_DEFLATED) as z2:
+    for filepath, arcname in part2_files:
+        z2.write(filepath, arcname)
 
 msdos_files = [
     'index.html',
@@ -67,5 +91,7 @@ with zipfile.ZipFile('public/msdos-update.zip', 'w', zipfile.ZIP_DEFLATED) as mz
         if os.path.isfile(path):
             mzip.write(path, path)
 
-print('Updated public/vortex-games.zip, size:', os.path.getsize('public/vortex-games.zip'))
-print('Updated public/msdos-update.zip, size:', os.path.getsize('public/msdos-update.zip'))
+print(f'Updated public/vortex-games.zip ({len(all_project_files)} files), size: {os.path.getsize("public/vortex-games.zip")}')
+print(f'Updated public/vortex-games-parte1.zip ({len(part1_files)} files), size: {os.path.getsize("public/vortex-games-parte1.zip")}')
+print(f'Updated public/vortex-games-parte2.zip ({len(part2_files)} files), size: {os.path.getsize("public/vortex-games-parte2.zip")}')
+print(f'Updated public/msdos-update.zip ({len(msdos_files)} files), size: {os.path.getsize("public/msdos-update.zip")}')

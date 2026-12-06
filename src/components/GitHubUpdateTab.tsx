@@ -210,11 +210,52 @@ export const GitHubUpdateTab: React.FC = () => {
               <div>
                 <div className="text-sm font-black">Baixar Projeto Completo (vortex-games.zip)</div>
                 <div className="text-[11px] font-bold opacity-85">
-                  Todos os {entries.length || 96} arquivos do sistema completo
+                  Todos os {entries.length || 101} arquivos do sistema completo
                 </div>
               </div>
             </div>
             <Download className="w-5 h-5 shrink-0 group-hover:translate-y-0.5 transition-transform" />
+          </a>
+        </div>
+
+        {/* 2 Partes Divididas (para enviar no GitHub sem passar do limite de 100 arquivos) */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <a
+            href="/vortex-games-parte1.zip"
+            download="vortex-games-parte1.zip"
+            className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-100 border border-emerald-500/40 transition-all group"
+          >
+            <div className="flex items-center gap-3">
+              <div className="p-2 rounded-lg bg-emerald-500/20 text-emerald-300">
+                <FolderArchive className="w-4 h-4 stroke-[2.5]" />
+              </div>
+              <div>
+                <div className="text-xs sm:text-sm font-black text-white">Projeto Dividido — Parte 1 de 2 (.zip)</div>
+                <div className="text-[11px] text-emerald-200/85">
+                  {entries.length ? Math.ceil(entries.length / 2) : 51} arquivos • Envie primeiro no GitHub
+                </div>
+              </div>
+            </div>
+            <Download className="w-4 h-4 text-emerald-300 shrink-0 group-hover:translate-y-0.5 transition-transform" />
+          </a>
+
+          <a
+            href="/vortex-games-parte2.zip"
+            download="vortex-games-parte2.zip"
+            className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-100 border border-emerald-500/40 transition-all group"
+          >
+            <div className="flex items-center gap-3">
+              <div className="p-2 rounded-lg bg-emerald-500/20 text-emerald-300">
+                <FolderArchive className="w-4 h-4 stroke-[2.5]" />
+              </div>
+              <div>
+                <div className="text-xs sm:text-sm font-black text-white">Projeto Dividido — Parte 2 de 2 (.zip)</div>
+                <div className="text-[11px] text-emerald-200/85">
+                  {entries.length ? Math.floor(entries.length / 2) : 50} arquivos • Envie em seguida no GitHub
+                </div>
+              </div>
+            </div>
+            <Download className="w-4 h-4 text-emerald-300 shrink-0 group-hover:translate-y-0.5 transition-transform" />
           </a>
         </div>
       </div>
