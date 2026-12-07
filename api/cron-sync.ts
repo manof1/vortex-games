@@ -2087,7 +2087,7 @@ function parseDosCatalogPageHtml(html: string) {
     cards.push({ rawSlug, title, coverUrl, releaseYear, genreRaw });
   }
   const pageNums = [...html.matchAll(/page=(\d+)/g)].map(m => Number(m[1]));
-  const maxPage = Math.max(28, ...pageNums);
+  const maxPage = Math.max(40, ...pageNums);
   return { cards, maxPage };
 }
 
@@ -2102,8 +2102,8 @@ async function syncDosGamesNewPlusDailyBackfill(params: {
   const rowsToInsert: any[] = [];
   let newAdded = 0;
   let oldAdded = 0;
-  let totalAvailable = 1667;
-  let maxPage = 28;
+  let totalAvailable = 2398;
+  let maxPage = 40;
   const recentCutoffMs = Date.now() - 14 * 24 * 60 * 60 * 1000;
 
   // Mapear <lastmod> dos sitemaps 1..4 para detectar exatamente o que saiu recentemente
@@ -2167,7 +2167,12 @@ async function syncDosGamesNewPlusDailyBackfill(params: {
   if (oldLimit > 0) {
     try {
       const startPage = Math.max(1, maxPage - Math.floor(Math.max(0, initialCountInDb - 40) / 60));
-      for (let page = startPage; page >= 1 && oldAdded < oldLimit; page--) {
+      const pageOrder: number[] = [];
+      for (let p = startPage; p >= 1; p--) pageOrder.push(p);
+      for (let p = maxPage; p > startPage; p--) pageOrder.push(p);
+
+      for (const page of pageOrder) {
+        if (oldAdded >= oldLimit) break;
         const res = await fetch(`https://dos.games/catalog?playable=1&page=${page}`, {
           headers: { 'User-Agent': BOT_UA, Accept: 'text/html,application/xhtml+xml' },
           signal: AbortSignal.timeout(8000)
@@ -2266,10 +2271,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   try {
+    const requestedLimit = Math.min(50, Math.max(0, Number(req.query?.old_limit ?? OLD_GAMES_PER_SITE_PER_DAY)));
     const isBackfillActive = Date.now() <= Date.parse(BACKFILL_DEADLINE_ISO);
-    const oldLimit = (!isBackfillActive || req.query?.mode === 'new-only')
-      ? 0
-      : Math.min(50, Math.max(0, Number(req.query?.old_limit ?? OLD_GAMES_PER_SITE_PER_DAY)));
+    const oldLimit = (!isBackfillActive || req.query?.mode === 'new-only') ? 0 : requestedLimit;
+    // dos.games continua até conclusão total do catálogo jogável (sem data limite)
+    const dosOldLimit = req.query?.mode === 'new-only' ? 0 : requestedLimit;
 
     console.log(
       isBackfillActive
@@ -2372,7 +2378,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         existingIds,
         existingSlugs,
         initialCountInDb: countByRepacker['dos.games (MS-DOS)'] || 0,
-        oldLimit
+        oldLimit: dosOldLimit
       })
     ]);
 

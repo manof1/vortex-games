@@ -1901,7 +1901,7 @@ function parseDosCatalogPageHtmlNode(html) {
     cards.push({ rawSlug, title, coverUrl, releaseYear, genreRaw });
   }
   const pageNums = [...html.matchAll(/page=(\d+)/g)].map(m => Number(m[1]));
-  const maxPage = Math.max(28, ...pageNums);
+  const maxPage = Math.max(40, ...pageNums);
   return { cards, maxPage };
 }
 
@@ -1909,8 +1909,8 @@ async function syncDosGamesSite({ existingIds, existingSlugs, initialCountInDb, 
   const rowsToInsert = [];
   let newAdded = 0;
   let oldAdded = 0;
-  let totalAvailable = 1667;
-  let maxPage = 28;
+  let totalAvailable = 2398;
+  let maxPage = 40;
   const recentCutoffMs = Date.now() - 14 * 24 * 60 * 60 * 1000;
 
   const sitemapLastMod = new Map();
@@ -1973,7 +1973,12 @@ async function syncDosGamesSite({ existingIds, existingSlugs, initialCountInDb, 
   if (oldLimit > 0) {
     try {
       const startPage = Math.max(1, maxPage - Math.floor(Math.max(0, initialCountInDb - 40) / 60));
-      for (let page = startPage; page >= 1 && oldAdded < oldLimit; page--) {
+      const pageOrder = [];
+      for (let p = startPage; p >= 1; p--) pageOrder.push(p);
+      for (let p = maxPage; p > startPage; p--) pageOrder.push(p);
+
+      for (const page of pageOrder) {
+        if (oldAdded >= oldLimit) break;
         const res = await fetch(`https://dos.games/catalog?playable=1&page=${page}`, {
           headers: { 'User-Agent': BOT_UA, Accept: 'text/html,application/xhtml+xml' },
           signal: AbortSignal.timeout(8000)
@@ -2032,6 +2037,8 @@ async function syncDosGamesSite({ existingIds, existingSlugs, initialCountInDb, 
 export async function runDailyBackfill(requestedOldLimit = 10) {
   const isBackfillActive = Date.now() <= Date.parse(BACKFILL_DEADLINE_ISO);
   const oldLimit = isBackfillActive ? Math.max(0, requestedOldLimit) : 0;
+  // dos.games continua automaticamente até conclusão total do catálogo jogável (sem data limite)
+  const dosOldLimit = Math.max(0, requestedOldLimit);
   console.log(
     isBackfillActive
       ? `⏰ [REGRA DIÁRIA] Ativa até 31/12/2026: Buscando TODOS os novos + ${oldLimit} antigos por site (FitGirl, DODI, Brother Game, 4FNet, IGG-Games sem +18, dos.games)...`
@@ -2124,7 +2131,7 @@ export async function runDailyBackfill(requestedOldLimit = 10) {
       existingIds,
       existingSlugs,
       initialCountInDb: countByRepacker['dos.games (MS-DOS)'] || 0,
-      oldLimit
+      oldLimit: dosOldLimit
     })
   ]);
 

@@ -1190,7 +1190,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
                       Todos os Lançamentos Novos + 10 Antigos/Dia (FitGirl • DODI • Brother Game • 4FNet • IGG-Games • dos.games)
                     </h4>
                     <p className="text-xs text-slate-300 max-w-2xl leading-relaxed">
-                      Todos os dias automaticamente (às 00:00 UTC via Vercel Cron), até <strong>31/12/2026</strong> o robô puxa <strong>todos os jogos novos que saírem</strong> e mais <strong>10 jogos antigos por site</strong> (60 antigos/dia no total, incluindo clássicos MS-DOS do dos.games). A partir de <strong>01/01/2027</strong>, passa a buscar <strong>apenas lançamentos novos</strong>.
+                      Todos os dias automaticamente (às 00:00 UTC via Vercel Cron), até <strong>31/12/2026</strong> o robô puxa <strong>todos os jogos novos que saírem</strong> e mais <strong>10 jogos antigos por site</strong> (60 antigos/dia no total). A partir de <strong>01/01/2027</strong>, os 5 sites de PC passam a buscar <strong>apenas lançamentos novos</strong>, enquanto o <strong>dos.games (MS-DOS)</strong> continua até concluir 100% do acervo jogável.
                     </p>
                   </div>
 
@@ -1800,7 +1800,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
                       MS-DOS Archive (dos.games): Clássicos Direto no Navegador & DOSBox
                     </h3>
                     <p className="text-xs text-slate-300 max-w-2xl leading-relaxed">
-                      Integração com o acervo <a href="https://dos.games/" target="_blank" rel="noopener noreferrer" className="text-amber-300 hover:underline font-bold">dos.games</a> (mais de 7.300 títulos preservados e 1.666+ jogáveis no navegador). Cada jogo importado oferece botão <strong>Jogar Online</strong> + download seguro do pacote <strong>.ZIP para DOSBox</strong>, além de entrar automaticamente na <strong>Regra Diária</strong> (todos os novos + 10 antigos por dia até 31/12/2026).
+                      Integração com o acervo <a href="https://dos.games/" target="_blank" rel="noopener noreferrer" className="text-amber-300 hover:underline font-bold">dos.games</a> (mais de 7.300 títulos preservados e <strong>2.398+ jogáveis no navegador</strong>). Cada jogo importado oferece botão <strong>Jogar Online</strong> + download seguro do pacote <strong>.ZIP para DOSBox</strong>, e na <strong>Regra Diária</strong> o <strong>dos.games</strong> segue ativo sem data limite até conclusão total do catálogo.
                     </p>
                   </div>
 

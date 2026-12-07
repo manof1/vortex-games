@@ -54,6 +54,7 @@ msdos_files = [
     'api/games.ts',
     'api/sitemap.ts',
     'scripts/sync-daily-backfill.js',
+    'scripts/sync-dos-games.js',
     'src/types/index.ts',
     'src/services/dosGamesService.ts',
     'src/services/supabaseClient.ts',

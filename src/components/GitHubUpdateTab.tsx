@@ -24,6 +24,7 @@ const MSDOS_KEY_PATHS = new Set([
   'api/games.ts',
   'api/sitemap.ts',
   'scripts/sync-daily-backfill.js',
+  'scripts/sync-dos-games.js',
   'src/services/dosGamesService.ts',
   'src/services/supabaseClient.ts',
   'src/services/urlRoutingService.ts',
