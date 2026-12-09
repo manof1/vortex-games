@@ -397,7 +397,6 @@ async function hydratePostRow(enUrl, existingIds, existingSlugs) {
       has_pc_torrent: true,
       has_pkg_format: false,
       source_origin: 'Repack-Igruha',
-      original_tracker_url: enUrl,
       platform: 'PC',
       created_at: new Date().toISOString()
     }

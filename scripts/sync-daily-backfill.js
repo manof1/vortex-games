@@ -2368,7 +2368,6 @@ async function hydrateIgruhaPostNode({ enUrl, createdAtIso, existingIds, existin
     has_pc_torrent: true,
     has_pkg_format: false,
     source_origin: 'Repack-Igruha',
-    original_tracker_url: enUrl,
     platform: 'PC',
     created_at: createdAtIso || new Date().toISOString()
   };
@@ -2457,13 +2456,23 @@ async function syncRepackIgruhaSite({ existingIds, existingSlugs, initialCountIn
     }
   }
 
+  let savedCount = 0;
   if (rowsToInsert.length > 0) {
     const { error } = await supabase.from('games').upsert(rowsToInsert, { onConflict: 'id' });
-    if (error) {
+    if (!error) {
+      savedCount = rowsToInsert.length;
+    } else {
+      console.error('[Repack-Igruha] Erro lote Supabase:', error.message);
       for (const row of rowsToInsert) {
-        await supabase.from('games').upsert(row, { onConflict: 'id' });
+        const { error: rowErr } = await supabase.from('games').upsert(row, { onConflict: 'id' });
+        if (!rowErr) savedCount++;
+        else console.error('[Repack-Igruha] Erro linha:', row.id, rowErr.message);
       }
     }
+  }
+  if (savedCount === 0) {
+    newAdded = 0;
+    oldAdded = 0;
   }
 
   const totalNow = initialCountInDb + newAdded + oldAdded;
