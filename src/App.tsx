@@ -185,8 +185,9 @@ const MainContent: React.FC = () => {
           if (filters.category === 'BrotherGame' && !game.repackInfo.repacker.toLowerCase().includes('brother') && !game.id.startsWith('bg-') && !game.categories.includes('BrotherGame')) return false;
           if (filters.category === '4FNet' && !game.repackInfo.repacker.toLowerCase().includes('4fnet') && !game.id.startsWith('4fnet-') && !game.categories.includes('4FNet') && game.sourceOrigin !== '4FNet') return false;
           if (filters.category === 'IggGames' && !game.repackInfo.repacker.toLowerCase().includes('igg-games') && !game.id.startsWith('igg-') && !game.categories.includes('IGG-Games') && game.sourceOrigin !== 'IGG-Games') return false;
+          if (filters.category === 'RepackIgruha' && !game.repackInfo.repacker.toLowerCase().includes('igruha') && !game.id.startsWith('igruha-') && !game.categories.includes('RepackIgruha') && game.sourceOrigin !== 'Repack-Igruha') return false;
           if (filters.category === 'DosGames' && !game.repackInfo.repacker.toLowerCase().includes('dos.games') && !game.id.startsWith('dos-') && !game.categories.includes('DosGames') && game.sourceOrigin !== 'DosGames' && (game.platform || '').toLowerCase() !== 'ms-dos') return false;
-          if (filters.category === 'Lançamentos' && !game.categories.includes('Lançamentos') && game.releaseYear < 2024 && !game.id.startsWith('fg-') && !game.id.startsWith('dodi-') && !game.id.startsWith('bg-') && !game.id.startsWith('4fnet-') && !game.id.startsWith('igg-')) return false;
+          if (filters.category === 'Lançamentos' && !game.categories.includes('Lançamentos') && game.releaseYear < 2024 && !game.id.startsWith('fg-') && !game.id.startsWith('dodi-') && !game.id.startsWith('bg-') && !game.id.startsWith('4fnet-') && !game.id.startsWith('igg-') && !game.id.startsWith('igruha-')) return false;
           if (filters.category === 'Mais Populares' && !game.isTrending && game.rating < 4.8) return false;
           if (filters.category === 'AAA' && !game.categories.includes('AAA')) return false;
           if (filters.category === 'Repacks Leves' && parseFloat(game.repackInfo.repackSize) > 20) return false;
@@ -380,7 +381,7 @@ const MainContent: React.FC = () => {
         ) : isUserMenuOpen ? (
           <UserMenuModal onClose={() => setIsUserMenuOpen(false)} />
         ) : (
-          <div className="w-full max-w-[1640px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-[184px] pt-6">
+          <div className="w-full max-w-[1720px] mx-auto px-3 sm:px-5 lg:px-6 xl:px-[174px] pt-6">
             {/* Hero Spotlight (Shown on Homepage & Lançamentos) */}
             {showHero && <HeroBanner />}
 

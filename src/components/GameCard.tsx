@@ -62,6 +62,7 @@ export const GameCard: React.FC<GameCardProps> = ({ game, rank }) => {
     if (repacker.includes('Brother')) return 'bg-blue-500/20 text-blue-700 dark:text-blue-300 border-blue-500/30';
     if (repacker.includes('4FNet')) return 'bg-orange-500/20 text-orange-700 dark:text-orange-300 border-orange-500/30';
     if (repacker.includes('IGG-Games')) return 'bg-violet-500/20 text-violet-700 dark:text-violet-300 border-violet-500/30';
+    if (repacker.includes('Igruha')) return 'bg-teal-500/20 text-teal-700 dark:text-teal-300 border-teal-500/30';
     if (repacker.includes('dos.games') || repacker.includes('MS-DOS')) return 'bg-amber-500/25 text-amber-800 dark:text-amber-300 border-amber-500/40';
     if (repacker.includes('ElAmigos')) return 'bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-500/30';
     return 'bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 border-cyan-500/30';

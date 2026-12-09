@@ -43,6 +43,7 @@ import { getFitGirlPresetCatalog, parseFitGirlRssXml, FITGIRL_SUPABASE_SYNC_SCRI
 import { getBrotherGamePresetCatalog, parseBrotherGameRssXml, fetchBrotherGameLiveFeed, BROTHERGAME_RSS_URL } from '../services/brotherGameService';
 import { getFourFNetPresetCatalog, fetchFourFNetLivePosts } from '../services/fourFNetService';
 import { getDosGamesPresetCatalog, fetchDosGamesCatalog, fetchDosGameDetail } from '../services/dosGamesService';
+import { browseIgruhaCatalog, searchIgruhaLive, importIgruhaGameFromUrl, IgruhaBrowseItem } from '../services/igruhaService';
 import { GITHUB_ACTIONS_WORKFLOW_YAML, VERCEL_CRON_JSON } from '../services/autoSyncService';
 import { ZUKO_TAPOCHEK_PRESETS } from '../data/zukoTapochekPresets';
 import { createZukoTapochekGame, ZUKO_TAPOCHEK_SUPABASE_SCRIPT } from '../services/zukoTapochekService';
@@ -76,7 +77,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
     hydrateGameById
   } = useGame();
 
-  const [activeTab, setActiveTab] = useState<'igdb' | 'fitgirl' | 'brothergame' | '4fnet' | 'dosgames' | 'zukotapochek' | 'romspuredlps' | 'autoconsole' | 'manage' | 'comments' | 'backup'>('igdb');
+  const [activeTab, setActiveTab] = useState<'igdb' | 'fitgirl' | 'brothergame' | '4fnet' | 'igruha' | 'dosgames' | 'zukotapochek' | 'romspuredlps' | 'autoconsole' | 'manage' | 'comments' | 'backup'>('igdb');
 
   // Brother Game Tab states
   const [brotherGameRssText, setBrotherGameRssText] = useState('');
@@ -105,6 +106,17 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
   const [dosError, setDosError] = useState<string | null>(null);
   const [dosImportedCount, setDosImportedCount] = useState<number | null>(null);
   const [isImportingDosId, setIsImportingDosId] = useState<string | null>(null);
+
+  // Repack-Igruha Hub Tab states
+  const [igruhaSearch, setIgruhaSearch] = useState('');
+  const [igruhaPage, setIgruhaPage] = useState(1);
+  const [igruhaTotalPages, setIgruhaTotalPages] = useState(353);
+  const [igruhaFilterType, setIgruhaFilterType] = useState<'all' | 'igruha' | 'portable' | 'gog'>('all');
+  const [igruhaItems, setIgruhaItems] = useState<IgruhaBrowseItem[] | null>(null);
+  const [isFetchingIgruha, setIsFetchingIgruha] = useState(false);
+  const [igruhaError, setIgruhaError] = useState<string | null>(null);
+  const [importingIgruhaUrl, setImportingIgruhaUrl] = useState<string | null>(null);
+  const [igruhaImportedCount, setIgruhaImportedCount] = useState<number | null>(null);
 
   // RomsPure & DLPSGame Tab states
   const [romspurePlatformFilter, setRomspurePlatformFilter] = useState<'ALL' | 'PS1' | 'PS2' | 'PS3' | 'PS4' | 'PSP' | 'Switch' | 'N64' | 'GBA'>('ALL');
@@ -628,6 +640,84 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
     }
   };
 
+  // Repack-Igruha Actions
+  const handleFetchIgruhaLive = async (
+    targetPage = igruhaPage,
+    overrideType: 'all' | 'igruha' | 'portable' | 'gog' = igruhaFilterType
+  ) => {
+    setIsFetchingIgruha(true);
+    setIgruhaError(null);
+    setIgruhaImportedCount(null);
+    try {
+      const cleanQ = igruhaSearch.trim();
+      if (cleanQ.length >= 2) {
+        const items = await searchIgruhaLive(cleanQ);
+        setIgruhaPage(1);
+        setIgruhaTotalPages(1);
+        setIgruhaItems(items);
+        if (items.length === 0) {
+          setIgruhaError('Nenhum jogo encontrado no Repack-Igruha para esta busca.');
+        }
+      } else {
+        const res = await browseIgruhaCatalog({ page: targetPage, type: overrideType });
+        setIgruhaPage(res.page);
+        setIgruhaTotalPages(res.totalPages || 1);
+        setIgruhaItems(res.items || []);
+        if (!res.items || res.items.length === 0) {
+          setIgruhaError('Nenhum título retornado nesta página do Repack-Igruha.');
+        }
+      }
+    } catch (e: any) {
+      setIgruhaError(e?.message || 'Falha ao consultar o catálogo do Repack-Igruha.');
+    } finally {
+      setIsFetchingIgruha(false);
+    }
+  };
+
+  const handleImportSingleIgruha = async (item: IgruhaBrowseItem) => {
+    const gameId = `igruha-${item.postId}`;
+    if (games.some(g => g.id === gameId)) return;
+    setImportingIgruhaUrl(item.url);
+    setIgruhaError(null);
+    try {
+      const hydrated = await importIgruhaGameFromUrl(item.url);
+      if (!games.some(g => g.id === hydrated.id || g.slug === hydrated.slug)) {
+        addGame(hydrated);
+        setIgruhaImportedCount(prev => (prev || 0) + 1);
+      }
+    } catch (e: any) {
+      setIgruhaError(e?.message || `Não foi possível importar "${item.title}".`);
+    } finally {
+      setImportingIgruhaUrl(null);
+    }
+  };
+
+  const handleImportAllIgruhaPage = async () => {
+    if (!igruhaItems || igruhaItems.length === 0) return;
+    setIsFetchingIgruha(true);
+    setIgruhaError(null);
+    let count = 0;
+    try {
+      const pending = igruhaItems.filter(it => !games.some(g => g.id === `igruha-${it.postId}`));
+      for (const item of pending) {
+        try {
+          setImportingIgruhaUrl(item.url);
+          const hydrated = await importIgruhaGameFromUrl(item.url);
+          if (!games.some(g => g.id === hydrated.id || g.slug === hydrated.slug)) {
+            addGame(hydrated);
+            count++;
+          }
+        } catch {
+          // Ignora automaticamente títulos +18 ou pré-lançamento sem .torrent real
+        }
+      }
+      setIgruhaImportedCount(count);
+    } finally {
+      setImportingIgruhaUrl(null);
+      setIsFetchingIgruha(false);
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/85 backdrop-blur-md flex justify-center items-start p-2 sm:p-4 md:p-6 animate-fadeIn">
       <div 
@@ -704,6 +794,18 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
           >
             <Globe className="w-4 h-4 text-orange-400" />
             <span>4FNet Hub (2.700+ Jogos)</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('igruha')}
+            className={`px-3.5 py-2 rounded-xl font-bold flex items-center gap-2 transition-all shrink-0 ${
+              activeTab === 'igruha'
+                ? 'bg-teal-500 text-slate-950 shadow-md shadow-teal-500/30'
+                : 'bg-slate-800 text-slate-300 hover:text-white'
+            }`}
+          >
+            <Download className="w-4 h-4 text-teal-400" />
+            <span>Repack-Igruha Hub (8.400+ PC)</span>
           </button>
 
           <button
@@ -933,6 +1035,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
                         <option value="DODI Repack">DODI Repack</option>
                         <option value="Brother Game">Brother Game</option>
                         <option value="4FNet">4FNet (Links Diretos)</option>
+                        <option value="Repack-Igruha">Repack-Igruha (Torrents)</option>
                         <option value="ElAmigos">ElAmigos</option>
                         <option value="Razor1911">Razor1911</option>
                         <option value="RUNE Release">RUNE Release</option>
@@ -1000,6 +1103,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
                           <option value="Tapochek.net">Tapochek.net (Scene Tracker)</option>
                           <option value="FitGirl">FitGirl Repack</option>
                           <option value="4FNet">4FNet.org</option>
+                          <option value="Repack-Igruha">Repack-Igruha</option>
                           <option value="BrotherGame">Brother Game</option>
                           <option value="Scene">Scene Group Release</option>
                         </select>
@@ -1174,23 +1278,23 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
                 </div>
               </div>
 
-              {/* Daily Backfill Rule Card: Novos + 10 Antigos/Dia até 31/12/2026 (FitGirl + DODI + Brother Game + 4FNet + IGG-Games + dos.games) */}
+              {/* Daily Backfill Rule Card: Novos + 10 Antigos/Dia até 31/12/2026 (7 sites) */}
               <div className="p-5 rounded-2xl bg-gradient-to-r from-cyan-950/60 via-slate-900 to-emerald-950/50 border-2 border-cyan-500/40 space-y-4 shadow-xl">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="px-2.5 py-0.5 rounded-md text-[10px] font-black uppercase bg-cyan-500 text-slate-950">
-                        REGRA DIÁRIA AUTOMÁTICA • 6 SITES
+                        REGRA DIÁRIA AUTOMÁTICA • 7 SITES
                       </span>
                       <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase bg-amber-500/20 text-amber-300 border border-amber-500/30">
                         Antigos até 31/12/2026 • Pós-data: só novos
                       </span>
                     </div>
                     <h4 className="text-base font-black text-white font-display">
-                      Todos os Lançamentos Novos + 10 Antigos/Dia (FitGirl • DODI • Brother Game • 4FNet • IGG-Games • dos.games)
+                      Todos os Lançamentos Novos + 10 Antigos/Dia (FitGirl • DODI • Brother Game • 4FNet • IGG-Games • Repack-Igruha • dos.games)
                     </h4>
                     <p className="text-xs text-slate-300 max-w-2xl leading-relaxed">
-                      Todos os dias automaticamente (às 00:00 UTC via Vercel Cron), até <strong>31/12/2026</strong> o robô puxa <strong>todos os jogos novos que saírem</strong> e mais <strong>10 jogos antigos por site</strong> (60 antigos/dia no total). A partir de <strong>01/01/2027</strong>, os 5 sites de PC passam a buscar <strong>apenas lançamentos novos</strong>, enquanto o <strong>dos.games (MS-DOS)</strong> continua até concluir 100% do acervo jogável.
+                      Todos os dias automaticamente (às 00:00 UTC via Vercel Cron), até <strong>31/12/2026</strong> o robô puxa <strong>todos os jogos novos que saírem</strong> e mais <strong>10 jogos antigos por site</strong> (70 antigos/dia no total). A partir de <strong>01/01/2027</strong>, os 6 sites de PC passam a buscar <strong>apenas lançamentos novos</strong>, enquanto o <strong>dos.games (MS-DOS)</strong> continua até concluir 100% do acervo jogável.
                     </p>
                   </div>
 
@@ -1212,13 +1316,14 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
                 )}
 
                 {dailyBackfillReport?.summary && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pt-1">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
                     {[
                       { label: 'FitGirl Repack', stats: dailyBackfillReport.summary.fitgirl, color: 'text-pink-300 border-pink-500/30' },
                       { label: 'DODI Repack', stats: dailyBackfillReport.summary.dodi, color: 'text-emerald-300 border-emerald-500/30' },
                       { label: 'Brother Game', stats: dailyBackfillReport.summary.brothergame, color: 'text-blue-300 border-blue-500/30' },
                       { label: '4FNet Archive', stats: dailyBackfillReport.summary.fourFNet, color: 'text-orange-300 border-orange-500/30' },
                       { label: 'IGG-Games (MegaUp)', stats: dailyBackfillReport.summary.iggGames, color: 'text-violet-300 border-violet-500/30' },
+                      { label: 'Repack-Igruha (Torrents)', stats: dailyBackfillReport.summary.repackIgruha, color: 'text-teal-300 border-teal-500/30' },
                       { label: 'dos.games (MS-DOS)', stats: dailyBackfillReport.summary.dosGames, color: 'text-amber-300 border-amber-400/30' }
                     ].map(item => (
                       <div key={item.label} className={`p-3 rounded-xl bg-slate-950/80 border ${item.color} space-y-1`}>
@@ -1770,6 +1875,207 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
                               }`}
                             >
                               {alreadyAdded ? 'No Site' : 'Importar'}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* TAB: REPACK-IGRUHA HUB (https://repack-igruha.net/en/) */}
+          {activeTab === 'igruha' && (
+            <div className="space-y-6">
+              <div className="p-5 rounded-2xl bg-gradient-to-r from-teal-950/70 via-slate-900 to-emerald-950/60 border-2 border-teal-500/40 space-y-3 shadow-xl">
+                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="px-2.5 py-0.5 rounded-md text-[10px] font-black uppercase bg-teal-400 text-slate-950 shadow-sm">
+                        TORRENT + MAGNET AUTOMÁTICO • 8.400+ JOGOS
+                      </span>
+                      <span className="text-xs text-teal-300 font-mono flex items-center gap-1">
+                        <Globe className="w-3.5 h-3.5" /> repack-igruha.net
+                      </span>
+                    </div>
+
+                    <h3 className="text-lg font-black text-white font-display">
+                      Repack-Igruha Hub: Repacks, Portable & GOG com Magnet Link Direto
+                    </h3>
+                    <p className="text-xs text-slate-300 max-w-2xl leading-relaxed">
+                      Integração completa com <a href="https://repack-igruha.net/en/" target="_blank" rel="noopener noreferrer" className="text-teal-300 hover:underline font-bold">repack-igruha.net</a>. Ao importar, o servidor baixa o <strong>.torrent</strong> original, calcula o hash SHA-1 para gerar automaticamente o <strong>Link Magnet</strong> limpo, filtra títulos +18/pré-venda e extrai capas 600x900, gêneros e requisitos.
+                    </p>
+                  </div>
+
+                  <a
+                    href="https://repack-igruha.net/en/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-3.5 py-2 rounded-xl text-xs font-bold bg-teal-500/20 hover:bg-teal-500/35 text-teal-200 border border-teal-400/40 flex items-center gap-1.5 transition-all shrink-0"
+                  >
+                    <span>Visitar Repack-Igruha</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                </div>
+              </div>
+
+              <div className="p-5 rounded-2xl bg-slate-950/60 border border-slate-800 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h4 className="text-sm font-bold text-white flex items-center gap-2">
+                      <Search className="w-4 h-4 text-teal-400" />
+                      Explorar e Importar ao Vivo do Acervo Repack-Igruha
+                    </h4>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Escolha a categoria ou pesquise por nome (ex: Elden Ring, Cyberpunk, Doom, Stalker) e importe com magnet automático em 1 clique.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      { id: 'all' as const, label: 'Todos' },
+                      { id: 'igruha' as const, label: 'Repacks Igruha' },
+                      { id: 'portable' as const, label: 'Portable' },
+                      { id: 'gog' as const, label: 'GOG DRM-Free' }
+                    ].map(f => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => {
+                          setIgruhaFilterType(f.id);
+                          setIgruhaSearch('');
+                          handleFetchIgruhaLive(1, f.id);
+                        }}
+                        className={`px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all cursor-pointer ${
+                          igruhaFilterType === f.id && !igruhaSearch.trim()
+                            ? 'bg-teal-500 text-slate-950'
+                            : 'bg-slate-900 text-slate-300 hover:bg-slate-800 border border-slate-800'
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="text"
+                    value={igruhaSearch}
+                    onChange={e => setIgruhaSearch(e.target.value)}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter') handleFetchIgruhaLive(1);
+                    }}
+                    placeholder="Buscar jogo no Repack-Igruha (ou deixe vazio para listar a página atual)..."
+                    className="flex-1 px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-teal-400"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleFetchIgruhaLive(1)}
+                    disabled={isFetchingIgruha}
+                    className="px-5 py-2.5 rounded-xl font-black text-xs bg-teal-400 hover:bg-teal-300 text-slate-950 transition-all flex items-center justify-center gap-2 shrink-0 cursor-pointer disabled:opacity-50"
+                  >
+                    {isFetchingIgruha ? (
+                      <>
+                        <RefreshCw className="w-4 h-4 animate-spin" />
+                        <span>Consultando...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Search className="w-4 h-4" />
+                        <span>Buscar / Listar</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {igruhaImportedCount !== null && (
+                  <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs flex items-center gap-2 animate-fadeIn">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <span>{igruhaImportedCount} jogo(s) do Repack-Igruha importado(s) com Link Magnet e arquivo .torrent!</span>
+                  </div>
+                )}
+
+                {igruhaError && (
+                  <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
+                    <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+                    <span>{igruhaError}</span>
+                  </div>
+                )}
+
+                {igruhaItems && igruhaItems.length > 0 && (
+                  <div className="space-y-3 pt-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-white">
+                        {igruhaSearch.trim().length >= 2
+                          ? `${igruhaItems.length} resultado(s) encontrados`
+                          : `Página ${igruhaPage} de ${igruhaTotalPages}`}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        {igruhaSearch.trim().length < 2 && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => handleFetchIgruhaLive(Math.max(1, igruhaPage - 1))}
+                              disabled={igruhaPage <= 1 || isFetchingIgruha}
+                              className="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 disabled:opacity-40 cursor-pointer"
+                            >
+                              Anterior
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleFetchIgruhaLive(Math.min(igruhaTotalPages, igruhaPage + 1))}
+                              disabled={igruhaPage >= igruhaTotalPages || isFetchingIgruha}
+                              className="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 disabled:opacity-40 cursor-pointer"
+                            >
+                              Próxima
+                            </button>
+                          </>
+                        )}
+                        <button
+                          type="button"
+                          onClick={handleImportAllIgruhaPage}
+                          disabled={isFetchingIgruha}
+                          className="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950 transition-all cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
+                        >
+                          <Check className="w-3.5 h-3.5 stroke-[3]" />
+                          <span>Importar Página ({igruhaItems.length})</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-96 overflow-y-auto pr-1">
+                      {igruhaItems.map(item => {
+                        const alreadyAdded = games.some(g => g.id === `igruha-${item.postId}`);
+                        const isImportingThis = importingIgruhaUrl === item.url;
+                        return (
+                          <div key={item.url} className="p-3 rounded-xl bg-slate-900 border border-slate-800 flex items-center gap-3">
+                            <img
+                              src={item.coverUrl || 'https://images.unsplash.com/photo-1550745165-9bc0b252726f?auto=format&fit=crop&w=400&q=80'}
+                              alt={item.title}
+                              referrerPolicy="no-referrer"
+                              className="w-12 h-14 object-cover rounded-lg shrink-0 bg-slate-950"
+                            />
+                            <div className="overflow-hidden flex-1 min-w-0">
+                              <h5 className="text-xs font-bold text-white truncate">{item.title}</h5>
+                              <p className="text-[10px] text-slate-400 truncate">
+                                {item.sizeLabel || 'Repack PC'} {item.year ? `• ${item.year}` : ''}
+                              </p>
+                              <span className="text-[9px] text-teal-300 font-semibold">Magnet Automático + .torrent</span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleImportSingleIgruha(item)}
+                              disabled={alreadyAdded || isImportingThis || isFetchingIgruha}
+                              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold shrink-0 transition-all ${
+                                alreadyAdded
+                                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 cursor-default'
+                                  : 'bg-teal-400 hover:bg-teal-300 text-slate-950 cursor-pointer disabled:opacity-50'
+                              }`}
+                            >
+                              {alreadyAdded ? 'No Site' : isImportingThis ? 'Gerando Magnet...' : 'Importar'}
                             </button>
                           </div>
                         );

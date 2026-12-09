@@ -240,6 +240,7 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
   const isTorrentRepack =
     repackerName.includes('FitGirl') ||
     repackerName.includes('DODI') ||
+    repackerName.includes('Igruha') ||
     cleanDownloadLinks.some(l => l.type === 'magnet' || l.type === 'torrent' || l.format === 'torrent');
 
   const critic = getCriticScores(game);
@@ -359,7 +360,7 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
   };
 
   return (
-    <div className="w-full max-w-[1640px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-[184px] py-6 space-y-5 animate-fadeIn">
+    <div className="w-full max-w-[1720px] mx-auto px-3 sm:px-5 lg:px-6 xl:px-[174px] py-6 space-y-5 animate-fadeIn">
       {/* Traditional Site Header & Return Bar com Botão Compartilhar e URL Direta */}
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800/80">
         <div className="flex items-center gap-3">

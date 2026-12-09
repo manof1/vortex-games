@@ -10,6 +10,7 @@
  *   node scripts/sync-daily-backfill.js --old-limit=10
  */
 
+import crypto from 'crypto';
 import { createClient } from '@supabase/supabase-js';
 
 const DEFAULT_SUPABASE_URL = 'https://vcegxjfqmufdmyrhufan.supabase.co';
@@ -2034,6 +2035,449 @@ async function syncDosGamesSite({ existingIds, existingSlugs, initialCountInDb, 
   };
 }
 
+// ======================= REPACK-IGRUHA INTEGRATION =======================
+const IGRUHA_TRACKERS = [
+  'udp://tracker.opentrackr.org:1337/announce',
+  'udp://open.stealth.si:80/announce',
+  'udp://tracker.torrent.eu.org:451/announce',
+  'udp://tracker.bittor.pw:1337/announce',
+  'udp://public.popcorn-tracker.org:6969/announce',
+  'udp://tracker.dler.org:6969/announce',
+  'udp://exodus.desync.com:6969/announce',
+  'http://tracker.openbittorrent.com:80/announce'
+];
+
+function formatIgruhaBytesSizeNode(bytes) {
+  if (!Number.isFinite(bytes) || bytes <= 0) return 'N/A';
+  const gb = bytes / (1024 * 1024 * 1024);
+  if (gb >= 1) return `${gb.toFixed(gb >= 10 ? 1 : 2)} GB`;
+  const mb = bytes / (1024 * 1024);
+  return `${Math.max(1, Math.round(mb))} MB`;
+}
+
+function decodeIgruhaBencodeNode(buf, offset = 0) {
+  if (offset >= buf.length) throw new Error('EOF in bencode');
+  const ch = buf[offset];
+  if (ch === 100) {
+    const obj = {};
+    let pos = offset + 1;
+    let infoStart = -1;
+    let infoEnd = -1;
+    while (pos < buf.length && buf[pos] !== 101) {
+      const kRes = decodeIgruhaBencodeNode(buf, pos);
+      const key = Buffer.isBuffer(kRes.val) ? kRes.val.toString('utf8') : String(kRes.val);
+      pos = kRes.next;
+      if (key === 'info') infoStart = pos;
+      const vRes = decodeIgruhaBencodeNode(buf, pos);
+      if (key === 'info') infoEnd = vRes.next;
+      obj[key] = vRes.val;
+      pos = vRes.next;
+    }
+    return {
+      val: obj,
+      next: pos + 1,
+      infoSlice: infoStart !== -1 && infoEnd > infoStart ? buf.subarray(infoStart, infoEnd) : null
+    };
+  }
+  if (ch === 108) {
+    const arr = [];
+    let pos = offset + 1;
+    while (pos < buf.length && buf[pos] !== 101) {
+      const res = decodeIgruhaBencodeNode(buf, pos);
+      arr.push(res.val);
+      pos = res.next;
+    }
+    return { val: arr, next: pos + 1, infoSlice: null };
+  }
+  if (ch === 105) {
+    const end = buf.indexOf(101, offset + 1);
+    if (end === -1) throw new Error('Invalid bencode integer');
+    return {
+      val: Number(buf.subarray(offset + 1, end).toString('utf8')),
+      next: end + 1,
+      infoSlice: null
+    };
+  }
+  const colon = buf.indexOf(58, offset);
+  if (colon === -1) throw new Error('Invalid bencode string');
+  const len = Number(buf.subarray(offset, colon).toString('utf8'));
+  const start = colon + 1;
+  return {
+    val: buf.subarray(start, start + len),
+    next: start + len,
+    infoSlice: null
+  };
+}
+
+function buildIgruhaMagnetNode(buf, fallbackTitle) {
+  try {
+    if (!buf || buf.length < 32 || buf[0] !== 100) return null;
+    const parsed = decodeIgruhaBencodeNode(buf, 0);
+    if (!parsed.infoSlice) return null;
+
+    const infoHash = crypto.createHash('sha1').update(parsed.infoSlice).digest('hex');
+    const infoObj = parsed.val?.info || {};
+    const rawName = Buffer.isBuffer(infoObj.name) ? infoObj.name.toString('utf8') : fallbackTitle;
+    const torrentName = (rawName || fallbackTitle).trim();
+
+    let totalBytes = 0;
+    if (Array.isArray(infoObj.files)) {
+      for (const f of infoObj.files) totalBytes += Number(f?.length || 0);
+    } else {
+      totalBytes = Number(infoObj.length || 0);
+    }
+
+    const trackers = new Set(IGRUHA_TRACKERS);
+    if (Buffer.isBuffer(parsed.val?.announce)) {
+      const ann = parsed.val.announce.toString('utf8').trim();
+      if (/^(udp|https?):\/\//i.test(ann)) trackers.add(ann);
+    }
+    if (Array.isArray(parsed.val?.['announce-list'])) {
+      for (const tier of parsed.val['announce-list']) {
+        if (Array.isArray(tier)) {
+          for (const tr of tier) {
+            if (Buffer.isBuffer(tr)) {
+              const s = tr.toString('utf8').trim();
+              if (/^(udp|https?):\/\//i.test(s)) trackers.add(s);
+            }
+          }
+        }
+      }
+    }
+
+    const dn = encodeURIComponent(torrentName);
+    const trParams = Array.from(trackers).slice(0, 10).map(t => `&tr=${encodeURIComponent(t)}`).join('');
+    return {
+      magnetUrl: `magnet:?xt=urn:btih:${infoHash}&dn=${dn}${trParams}`,
+      torrentSize: formatIgruhaBytesSizeNode(totalBytes)
+    };
+  } catch {
+    return null;
+  }
+}
+
+function normalizeIgruhaEnUrlNode(rawUrl) {
+  try {
+    const u = new URL(String(rawUrl || '').trim(), 'https://repack-igruha.net');
+    if (u.hostname !== 'repack-igruha.net' && u.hostname !== 'www.repack-igruha.net') return null;
+    const cleanPath = u.pathname.startsWith('/en/') ? u.pathname : `/en${u.pathname.startsWith('/') ? '' : '/'}${u.pathname}`;
+    if (!/^\/en\/(\d+)-([a-z0-9-]+)\.html$/i.test(cleanPath)) return null;
+    return `https://repack-igruha.net${cleanPath}`;
+  } catch {
+    return null;
+  }
+}
+
+function isAdultIgruhaNode(text) {
+  const lower = String(text || '').toLowerCase();
+  return (
+    lower.includes('/jeroticheskie/') ||
+    /\b(hentai|eroge|erotic|porn|nsfw|xxx|adult only|18\+|эротика|хентай)\b/i.test(lower)
+  );
+}
+
+function mapIgruhaGenresNode(raw) {
+  const lower = String(raw || '').toLowerCase();
+  const list = [];
+  if (/action|экшен|beat|hack|slash|arcade/.test(lower)) list.push('Ação');
+  if (/adventure|приключ/.test(lower)) list.push('Aventura');
+  if (/rpg|ролев/.test(lower)) list.push('RPG');
+  if (/shooter|fps|tps|шутер/.test(lower)) list.push('FPS');
+  if (/strategy|стратег|tactic|rts/.test(lower)) list.push('Estratégia');
+  if (/racing|гонк|driving/.test(lower)) list.push('Corrida');
+  if (/simulat|симулятор/.test(lower)) list.push('Simulação');
+  if (/horror|хоррор|zombie|зомби/.test(lower)) list.push('Terror');
+  if (/open world|открытый мир|sandbox|песочниц/.test(lower)) list.push('Mundo Aberto');
+  if (/sport|спорт/.test(lower)) list.push('Esportes');
+  if (/indie|инди/.test(lower)) list.push('Indie');
+  if (/puzzle|logic|quest|квест/.test(lower)) list.push('Puzzle');
+  if (list.length === 0) list.push('Ação', 'Aventura');
+  return [...new Set(list)].slice(0, 3);
+}
+
+function parseIgruhaCatalogHtmlNode(html) {
+  const cards = [];
+  const seen = new Set();
+  const linkRegex = /<a[^>]+href="(https:\/\/repack-igruha\.net\/(?:en\/)?(\d+-[a-z0-9-]+)\.html)"[^>]*>([\s\S]{0,900}?)<\/a>/gi;
+  for (const m of html.matchAll(linkRegex)) {
+    const enUrl = normalizeIgruhaEnUrlNode(m[1]);
+    if (!enUrl || seen.has(enUrl)) continue;
+    const idMatch = enUrl.match(/\/en\/(\d+)-/i);
+    if (!idMatch?.[1]) continue;
+    seen.add(enUrl);
+    cards.push({ postId: idMatch[1], url: enUrl });
+  }
+  const pageNums = [...html.matchAll(/\/page\/(\d+)\//g)].map(m => Number(m[1]));
+  return { cards, totalPages: Math.max(1, ...pageNums) };
+}
+
+async function hydrateIgruhaPostNode({ enUrl, createdAtIso, existingIds, existingSlugs }) {
+  const idMatch = enUrl.match(/\/en\/(\d+)-([a-z0-9-]+)\.html$/i);
+  if (!idMatch) return null;
+  const postId = idMatch[1];
+  const baseSlug = makeSlug(idMatch[2] || postId);
+  const gameId = `igruha-${postId}`;
+  if (existingIds.has(gameId)) return null;
+
+  const res = await fetch(enUrl, {
+    headers: { 'User-Agent': BOT_UA, 'Accept-Language': 'en-US,en;q=0.9' },
+    signal: AbortSignal.timeout(9000)
+  });
+  if (!res.ok) return null;
+  const html = await res.text();
+  const speedbarBlock = html.match(/class="speedbar"[\s\S]{0,600}/i)?.[0] || '';
+  const genreLine = html.match(/Genre:\s*[^<\n]+/i)?.[0] || '';
+  const metaDescPre = html.match(/<meta[^>]+name="description"[^>]+content="([^"]+)"/i)?.[1] || '';
+  const h1Raw = html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i)?.[1] || '';
+  if (isAdultIgruhaNode(`${speedbarBlock} ${genreLine} ${metaDescPre} ${h1Raw}`)) return null;
+
+  const title = decodeHtml(h1Raw.replace(/<[^>]+>/g, ' '))
+    .replace(/\b(download|free|torrent|repack)\b/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!title) return null;
+
+  const dlMatch = html.match(/index\.php\?do=download&(?:amp;)?id=(\d+)/i);
+  if (!dlMatch?.[1]) return null;
+  const torrentFileUrl = `https://repack-igruha.net/index.php?do=download&id=${dlMatch[1]}`;
+
+  const torRes = await fetch(torrentFileUrl, {
+    headers: { 'User-Agent': BOT_UA, Referer: enUrl },
+    signal: AbortSignal.timeout(9000)
+  });
+  if (!torRes.ok) return null;
+  const ctype = (torRes.headers.get('content-type') || '').toLowerCase();
+  const torBuf = Buffer.from(await torRes.arrayBuffer());
+  if (!ctype.includes('bittorrent') && torBuf[0] !== 100) return null;
+
+  const magnetInfo = buildIgruhaMagnetNode(torBuf, title);
+  if (!magnetInfo) return null;
+
+  const ogImg = html.match(/<meta[^>]+property="og:image"[^>]+content="([^"]+)"/i)?.[1] || '';
+  const coverUrl = ogImg.startsWith('http')
+    ? ogImg
+    : ogImg.startsWith('/')
+    ? `https://repack-igruha.net${ogImg}`
+    : 'https://images.unsplash.com/photo-1550745165-9bc0b252726f?auto=format&fit=crop&w=800&q=80';
+
+  const metaDesc = decodeHtml(html.match(/<meta[^>]+name="description"[^>]+content="([^"]+)"/i)?.[1] || '');
+  const fullTextBlock = html.match(/<div class="full-text">([\s\S]*?)<\/div>/i)?.[1] || '';
+  const cleanFullText = decodeHtml(fullTextBlock.replace(/<[^>]+>/g, ' '));
+
+  const releaseStr = decodeHtml(html.match(/Release date:\s*([^<\n]+)/i)?.[1] || '');
+  const yearMatch = releaseStr.match(/\b(19\d{2}|20\d{2})\b/);
+  const releaseYear = Number(yearMatch?.[1] || new Date().getUTCFullYear());
+  const genres = mapIgruhaGenresNode(decodeHtml(html.match(/Genre:\s*([^<\n]+)/i)?.[1] || 'Action, Adventure'));
+  const developer = decodeHtml(html.match(/Developer:\s*([^<\n]+)/i)?.[1] || 'PC Game Studio').slice(0, 60);
+  const publisher = decodeHtml(html.match(/Publisher:\s*([^<\n]+)/i)?.[1] || developer).slice(0, 60);
+
+  const razmerRaw = decodeHtml(html.match(/<div class="razmerep">([\s\S]*?)<\/div>/i)?.[1] || '');
+  const pageSizeMatch = razmerRaw.match(/Size:\s*([0-9.,]+\s*(?:GB|MB))/i);
+  const sizeLabel = pageSizeMatch?.[1]?.toUpperCase() || magnetInfo.torrentSize;
+  const repackMode = razmerRaw.includes('|') ? razmerRaw.split('|').slice(1).join('•').trim() : 'Repack / Portable';
+
+  const sysOs = decodeHtml(html.match(/OS:\s*([^<\n]+)/i)?.[1] || 'Windows 10/11 (64-bit)');
+  const sysCpu = decodeHtml(html.match(/Processor:\s*([^<\n]+)/i)?.[1] || 'Intel Core i5 / AMD Ryzen 5');
+  const sysRam = decodeHtml(html.match(/Memory:\s*([^<\n]+)/i)?.[1] || '8 GB RAM');
+  const sysGpu = decodeHtml(html.match(/Graphics:\s*([^<\n]+)/i)?.[1] || 'NVIDIA GTX 1060 / RX 580');
+
+  const shots = [...new Set(
+    [...html.matchAll(/https:\/\/repack-igruha\.net\/uploads\/posts\/[^"'\s<>]+(?:screenshot|ss_)[^"'\s<>]+/gi)].map(
+      m => m[0]
+    )
+  )].slice(0, 6);
+
+  const uniqueSlug = ensureUniqueSlug(`${baseSlug}-igruha`, 'igruha', existingSlugs);
+  existingIds.add(gameId);
+
+  const description =
+    metaDesc ||
+    cleanFullText.slice(0, 420) ||
+    `${title} — versão completa para PC disponível via Repack-Igruha com link Magnet e arquivo .torrent direto.`;
+
+  return {
+    id: gameId,
+    title: title.slice(0, 100),
+    slug: uniqueSlug,
+    cover_url: coverUrl,
+    banner_url: shots[0] || coverUrl,
+    short_description: description.slice(0, 180) + (description.length > 180 ? '...' : ''),
+    description,
+    genres,
+    categories: ['RepackIgruha', 'Lançamentos'],
+    release_year: releaseYear,
+    release_date: releaseStr || String(releaseYear),
+    developer,
+    publisher,
+    repacker: 'Repack-Igruha',
+    version: repackMode.slice(0, 48) || 'Completa [PC]',
+    repack_size: sizeLabel,
+    original_size: magnetInfo.torrentSize !== 'N/A' ? magnetInfo.torrentSize : sizeLabel,
+    crack_status: 'Crackeado / DRM-Free',
+    crack_group: 'Repack-Igruha',
+    download_links: [
+      {
+        id: `dl-igruha-magnet-${postId}`,
+        type: 'magnet',
+        format: 'torrent',
+        platform: 'PC',
+        label: `Magnet Link Direto (${repackMode || 'Repack-Igruha'})`,
+        url: magnetInfo.magnetUrl,
+        size: sizeLabel,
+        hostName: 'Magnet Torrent',
+        seeders: 185,
+        leechers: 32
+      },
+      {
+        id: `dl-igruha-torrent-${postId}`,
+        type: 'torrent',
+        format: 'torrent',
+        platform: 'PC',
+        label: 'Baixar Arquivo .torrent Direto (Repack-Igruha)',
+        url: torrentFileUrl,
+        size: sizeLabel,
+        hostName: 'repack-igruha.net'
+      }
+    ],
+    system_requirements: {
+      minimum: {
+        os: sysOs,
+        processor: sysCpu,
+        memory: sysRam,
+        graphics: sysGpu,
+        storage: `${sizeLabel} livres`,
+        directx: 'Versão 11 / 12'
+      },
+      recommended: {
+        os: 'Windows 10/11 (64-bit)',
+        processor: sysCpu,
+        memory: sysRam,
+        graphics: sysGpu,
+        storage: `${sizeLabel} em SSD`,
+        directx: 'Versão 12'
+      }
+    },
+    screenshots: shots.length > 0 ? shots : [coverUrl],
+    rating: 0,
+    total_votes: 0,
+    tags: ['Repack-Igruha', 'Torrent PC', 'Magnet', ...genres.slice(0, 2)],
+    downloads_count: 0,
+    views_count: 0,
+    has_pt_br_audio: false,
+    has_pt_br_subs: false,
+    has_pc_torrent: true,
+    has_pkg_format: false,
+    source_origin: 'Repack-Igruha',
+    original_tracker_url: enUrl,
+    platform: 'PC',
+    created_at: createdAtIso || new Date().toISOString()
+  };
+}
+
+async function syncRepackIgruhaSite({ existingIds, existingSlugs, initialCountInDb, oldLimit }) {
+  const rowsToInsert = [];
+  let newAdded = 0;
+  let oldAdded = 0;
+  let totalAvailable = 8400;
+
+  try {
+    const rssRes = await fetch('https://repack-igruha.net/rss.xml', {
+      headers: { 'User-Agent': BOT_UA },
+      signal: AbortSignal.timeout(9000)
+    });
+    if (rssRes.ok) {
+      const xml = await rssRes.text();
+      const items = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)];
+      for (const it of items) {
+        if (newAdded >= 18) break;
+        const block = it[1] || '';
+        const rawLink = decodeHtml(block.match(/<link>([\s\S]*?)<\/link>/i)?.[1] || '');
+        const enUrl = normalizeIgruhaEnUrlNode(rawLink);
+        if (!enUrl || isAdultIgruhaNode(block)) continue;
+        const idMatch = enUrl.match(/\/en\/(\d+)-/i);
+        if (!idMatch?.[1] || existingIds.has(`igruha-${idMatch[1]}`)) continue;
+
+        const pubDateRaw = decodeHtml(block.match(/<pubDate>([\s\S]*?)<\/pubDate>/i)?.[1] || '');
+        const pubMs = pubDateRaw ? Date.parse(pubDateRaw) : Date.now();
+        const createdIso = Number.isNaN(pubMs) ? new Date().toISOString() : new Date(pubMs).toISOString();
+
+        const row = await hydrateIgruhaPostNode({
+          enUrl,
+          createdAtIso: createdIso,
+          existingIds,
+          existingSlugs
+        });
+        if (row) {
+          rowsToInsert.push(row);
+          newAdded++;
+        }
+        await new Promise(r => setTimeout(r, 120));
+      }
+    }
+  } catch (err) {
+    console.error('[Repack-Igruha] Aviso novos RSS:', err.message);
+  }
+
+  if (oldLimit > 0) {
+    try {
+      const startPage = Math.max(1, 1 + Math.floor(initialCountInDb / 24));
+      let checkedDetails = 0;
+      for (let offset = 0; offset < 5 && oldAdded < oldLimit && checkedDetails < 25; offset++) {
+        const page = startPage + offset;
+        const pageUrl = page === 1 ? 'https://repack-igruha.net/en/' : `https://repack-igruha.net/en/page/${page}/`;
+        const res = await fetch(pageUrl, {
+          headers: { 'User-Agent': BOT_UA, 'Accept-Language': 'en-US,en;q=0.9' },
+          signal: AbortSignal.timeout(9000)
+        });
+        if (!res.ok) continue;
+        const html = await res.text();
+        const { cards, totalPages } = parseIgruhaCatalogHtmlNode(html);
+        totalAvailable = Math.max(totalAvailable, totalPages * 24);
+        if (cards.length === 0) break;
+
+        for (const card of cards) {
+          if (oldAdded >= oldLimit || checkedDetails >= 25) break;
+          if (existingIds.has(`igruha-${card.postId}`)) continue;
+          checkedDetails++;
+          const row = await hydrateIgruhaPostNode({
+            enUrl: card.url,
+            createdAtIso: new Date(Date.now() - (page * 24 + checkedDetails) * 3600 * 1000).toISOString(),
+            existingIds,
+            existingSlugs
+          });
+          if (row) {
+            rowsToInsert.push(row);
+            oldAdded++;
+          }
+          await new Promise(r => setTimeout(r, 120));
+        }
+      }
+    } catch (err) {
+      console.error('[Repack-Igruha] Aviso backfill:', err.message);
+    }
+  }
+
+  if (rowsToInsert.length > 0) {
+    const { error } = await supabase.from('games').upsert(rowsToInsert, { onConflict: 'id' });
+    if (error) {
+      for (const row of rowsToInsert) {
+        await supabase.from('games').upsert(row, { onConflict: 'id' });
+      }
+    }
+  }
+
+  const totalNow = initialCountInDb + newAdded + oldAdded;
+  return {
+    site: 'repack-igruha',
+    repacker: 'Repack-Igruha',
+    newAdded,
+    oldAdded,
+    totalInDb: totalNow,
+    totalAvailable,
+    archiveCompleted: totalNow >= totalAvailable
+  };
+}
+
 export async function runDailyBackfill(requestedOldLimit = 10) {
   const isBackfillActive = Date.now() <= Date.parse(BACKFILL_DEADLINE_ISO);
   const oldLimit = isBackfillActive ? Math.max(0, requestedOldLimit) : 0;
@@ -2041,8 +2485,8 @@ export async function runDailyBackfill(requestedOldLimit = 10) {
   const dosOldLimit = Math.max(0, requestedOldLimit);
   console.log(
     isBackfillActive
-      ? `⏰ [REGRA DIÁRIA] Ativa até 31/12/2026: Buscando TODOS os novos + ${oldLimit} antigos por site (FitGirl, DODI, Brother Game, 4FNet, IGG-Games sem +18, dos.games)...`
-      : `⏰ [REGRA DIÁRIA] Pós-31/12/2026: Buscando APENAS jogos novos por site (FitGirl, DODI, Brother Game, 4FNet, IGG-Games sem +18, dos.games)...`
+      ? `⏰ [REGRA DIÁRIA] Ativa até 31/12/2026: Buscando TODOS os novos + ${oldLimit} antigos por site (FitGirl, DODI, Brother Game, 4FNet, IGG-Games sem +18, Repack-Igruha, dos.games)...`
+      : `⏰ [REGRA DIÁRIA] Pós-31/12/2026: Buscando APENAS jogos novos por site (FitGirl, DODI, Brother Game, 4FNet, IGG-Games sem +18, Repack-Igruha, dos.games)...`
   );
 
   const existingIds = new Set();
@@ -2073,7 +2517,7 @@ export async function runDailyBackfill(requestedOldLimit = 10) {
     from += 1000;
   }
 
-  const [fg, dodi, bg, fourf, igg, dos] = await Promise.all([
+  const [fg, dodi, bg, fourf, igg, igruha, dos] = await Promise.all([
     syncSite({
       siteKey: 'fitgirl',
       repackerName: 'FitGirl Repack',
@@ -2127,6 +2571,12 @@ export async function runDailyBackfill(requestedOldLimit = 10) {
       initialCountInDb: countByRepacker['IGG-Games'] || 0,
       oldLimit
     }),
+    syncRepackIgruhaSite({
+      existingIds,
+      existingSlugs,
+      initialCountInDb: countByRepacker['Repack-Igruha'] || 0,
+      oldLimit
+    }),
     syncDosGamesSite({
       existingIds,
       existingSlugs,
@@ -2135,16 +2585,17 @@ export async function runDailyBackfill(requestedOldLimit = 10) {
     })
   ]);
 
-  console.table({ FitGirl: fg, DODI: dodi, 'Brother Game': bg, '4FNet': fourf, 'IGG-Games': igg, 'dos.games': dos });
+  console.table({ FitGirl: fg, DODI: dodi, 'Brother Game': bg, '4FNet': fourf, 'IGG-Games': igg, 'Repack-Igruha': igruha, 'dos.games': dos });
   const totalAdded =
     fg.newAdded + fg.oldAdded +
     dodi.newAdded + dodi.oldAdded +
     bg.newAdded + bg.oldAdded +
     fourf.newAdded + fourf.oldAdded +
     igg.newAdded + igg.oldAdded +
+    igruha.newAdded + igruha.oldAdded +
     dos.newAdded + dos.oldAdded;
   console.log(`🎉 Regra diária concluída! Total adicionado: ${totalAdded} jogo(s). (Backfill antigos ativo até 31/12/2026: ${isBackfillActive})`);
-  return { fg, dodi, bg, fourf, igg, dos, totalAdded, backfillActive: isBackfillActive, backfillEndsAt: BACKFILL_DEADLINE_ISO };
+  return { fg, dodi, bg, fourf, igg, igruha, dos, totalAdded, backfillActive: isBackfillActive, backfillEndsAt: BACKFILL_DEADLINE_ISO };
 }
 
 if (process.argv[1] && process.argv[1].endsWith('sync-daily-backfill.js')) {

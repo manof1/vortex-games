@@ -15,6 +15,7 @@ export const FilterBar: React.FC = () => {
     { id: 'BrotherGame', label: '🎮 Brother Game (Ports & PT-BR)' },
     { id: '4FNet', label: '🌐 4FNet (Links Diretos)' },
     { id: 'IggGames', label: '🕹️ IGG-Games (MegaUp Direto)' },
+    { id: 'RepackIgruha', label: '🧲 Repack-Igruha (Torrents)' },
     { id: 'DosGames', label: '👾 MS-DOS (dos.games)' },
     { id: 'Lançamentos', label: `🔥 ${t('filter.launches', 'Lançamentos')}` },
     { id: 'Mais Populares', label: `⭐ ${t('filter.popular', 'Mais Populares')}` },
@@ -191,6 +192,7 @@ export const FilterBar: React.FC = () => {
             <option value="Brother Game" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">Brother Game</option>
             <option value="4FNet" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">4FNet (Links Diretos)</option>
             <option value="IGG-Games" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">IGG-Games (MegaUp.net)</option>
+            <option value="Repack-Igruha" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">Repack-Igruha (Torrents)</option>
             <option value="dos.games" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">dos.games (MS-DOS Online)</option>
             <option value="ElAmigos" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">ElAmigos</option>
           </select>

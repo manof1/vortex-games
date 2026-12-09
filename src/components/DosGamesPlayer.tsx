@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Maximize2,
   Minimize2,
@@ -19,143 +19,240 @@ interface DosPlayInfo {
   externalPlayUrl: string;
 }
 
+interface DosInstance {
+  stop?: () => Promise<void>;
+  setFullScreen?: (full: boolean) => void;
+}
+
+declare global {
+  interface Window {
+    Dos?: (element: HTMLElement, options?: Record<string, any>) => DosInstance;
+    __vortexJsDosPromise?: Promise<void>;
+    __vortexJsDosScopedCss?: string;
+  }
+}
+
 const JSDOS_CSS_URL = 'https://v8.js-dos.com/latest/js-dos.css';
 const JSDOS_JS_URL = 'https://v8.js-dos.com/latest/js-dos.js';
 const JSDOS_EMULATORS_PREFIX = 'https://v8.js-dos.com/latest/emulators/';
+const JSDOS_CSS_STYLE_ID = 'vortex-jsdos-v8-css';
+const JSDOS_SCOPE_CLASS = 'vortex-dos-scope';
 
-function safeJsonForScript(value: unknown): string {
-  return JSON.stringify(value)
-    .replace(/</g, '\\u003c')
-    .replace(/>/g, '\\u003e')
-    .replace(/&/g, '\\u0026')
-    .replace(/\u2028/g, '\\u2028')
-    .replace(/\u2029/g, '\\u2029');
-}
+let activePlayerMounts = 0;
 
-function buildIsolatedPlayerSrcDoc(playInfo: DosPlayInfo, origin: string): string {
-  const safeOrigin = /^https?:\/\//i.test(origin) ? origin.replace(/\/+$/, '') : '';
-  const jsdosUrl =
-    playInfo.mode === 'jsdos' && playInfo.jsdosEndpoint
-      ? `${safeOrigin}${playInfo.jsdosEndpoint}&origin=${encodeURIComponent(safeOrigin)}`
-      : null;
-  const confUrl = `${safeOrigin}${playInfo.confEndpoint}`;
-  const zipUrl = `${safeOrigin}${playInfo.zipEndpoint}&inline=1`;
+/**
+ * Isola todas as regras do js-dos.css dentro de `.vortex-dos-scope` para que
+ * o Tailwind v3 / DaisyUI embutido no js-dos não sobrescreva o layout do site
+ * nem oculte as propagandas laterais (`hidden xl:flex`).
+ */
+function scopeCss(css: string, scope: string): string {
+  let out = '';
+  let i = 0;
+  const n = css.length;
 
-  const configJson = safeJsonForScript({
-    mode: playInfo.mode,
-    jsdosUrl,
-    confUrl,
-    zipUrl,
-    emulatorsPrefix: JSDOS_EMULATORS_PREFIX
-  });
+  const skipComment = () => {
+    const end = css.indexOf('*/', i + 2);
+    i = end === -1 ? n : end + 2;
+  };
 
-  const baseTag = safeOrigin
-    ? `<base href="${safeOrigin.replace(/"/g, '&quot;')}/">`
-    : '';
-
-  return `<!DOCTYPE html>
-<html lang="pt-BR">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  ${baseTag}
-  <link rel="stylesheet" href="${JSDOS_CSS_URL}" crossorigin="anonymous">
-  <style>
-    html, body, #dos-root {
-      margin: 0;
-      padding: 0;
-      width: 100%;
-      height: 100%;
-      overflow: hidden;
-      background: #000;
-    }
-  </style>
-</head>
-<body>
-  <div id="dos-root"></div>
-  <script src="${JSDOS_JS_URL}" crossorigin="anonymous"></script>
-  <script>
-    (function () {
-      var cfg = ${configJson};
-      var dosInstance = null;
-
-      function notify(type, message) {
-        try {
-          window.parent.postMessage({ source: 'vortex-dos-player', type: type, message: message || '' }, '*');
-        } catch (e) {}
+  const readBalanced = (): string => {
+    let depth = 1;
+    const start = i;
+    while (i < n && depth > 0) {
+      const ch = css[i];
+      if (ch === '/' && css[i + 1] === '*') {
+        skipComment();
+        continue;
       }
+      if (ch === '"' || ch === "'") {
+        const q = ch;
+        i++;
+        while (i < n && css[i] !== q) {
+          if (css[i] === '\\') i++;
+          i++;
+        }
+        i++;
+        continue;
+      }
+      if (ch === '{') depth++;
+      else if (ch === '}') depth--;
+      i++;
+    }
+    return css.slice(start, i - 1);
+  };
 
-      window.addEventListener('beforeunload', function () {
-        try {
-          if (dosInstance && typeof dosInstance.stop === 'function') {
-            dosInstance.stop();
-          }
-        } catch (e) {}
-      });
+  const scopeSelectorList = (selStr: string): string => {
+    const parts: string[] = [];
+    let cur = '';
+    let paren = 0;
+    let brack = 0;
+    for (let k = 0; k < selStr.length; k++) {
+      const c = selStr[k];
+      if (c === '(') paren++;
+      else if (c === ')') paren--;
+      else if (c === '[') brack++;
+      else if (c === ']') brack--;
+      if (c === ',' && paren === 0 && brack === 0) {
+        parts.push(cur);
+        cur = '';
+      } else {
+        cur += c;
+      }
+    }
+    if (cur) parts.push(cur);
 
-      async function boot() {
-        try {
-          var mountEl = document.getElementById('dos-root');
-          if (!mountEl || typeof window.Dos !== 'function') {
-            throw new Error('Motor js-dos não foi inicializado corretamente.');
-          }
+    return parts
+      .map(raw => {
+        const s = raw.trim();
+        if (!s) return '';
+        if (/^(html|body|:root|:host)$/i.test(s)) return scope;
+        if (/^(html|body|:root|:host)(?=[\s.:#[>+~])/i.test(s)) {
+          return s.replace(/^(html|body|:root|:host)/i, scope);
+        }
+        return `${scope} ${s}`;
+      })
+      .filter(Boolean)
+      .join(',');
+  };
 
-          if (cfg.mode === 'jsdos' && cfg.jsdosUrl) {
-            notify('status', 'Conectando pacote MS-DOS e iniciando DOSBox...');
-            dosInstance = window.Dos(mountEl, {
-              url: cfg.jsdosUrl,
-              autoStart: true,
-              autoSave: false,
-              theme: 'dark',
-              thinSidebar: true,
-              pathPrefix: cfg.emulatorsPrefix
-            });
-            notify('ready');
-            return;
-          }
-
-          notify('status', 'Baixando arquivos do jogo MS-DOS (.zip)...');
-          var responses = await Promise.all([
-            fetch(cfg.confUrl),
-            fetch(cfg.zipUrl)
-          ]);
-          var confRes = responses[0];
-          var zipRes = responses[1];
-
-          if (!zipRes.ok) {
-            throw new Error('Não foi possível baixar os arquivos deste jogo MS-DOS para execução interna.');
-          }
-
-          var confText = confRes.ok
-            ? await confRes.text()
-            : '[dosbox]\\nmachine=svga_s3\\nmemsize=16\\n\\n[autoexec]\\n@echo off\\nmount c .\\nc:\\n';
-          var zipBuf = await zipRes.arrayBuffer();
-
-          notify('status', 'Inicializando DOSBox no navegador...');
-          dosInstance = window.Dos(mountEl, {
-            dosboxConf: confText,
-            initFs: new Uint8Array(zipBuf),
-            autoStart: true,
-            autoSave: false,
-            theme: 'dark',
-            thinSidebar: true,
-            pathPrefix: cfg.emulatorsPrefix
-          });
-          notify('ready');
-        } catch (err) {
-          notify('error', (err && err.message) || 'Erro ao iniciar o emulador MS-DOS.');
+  while (i < n) {
+    if (css[i] === '/' && css[i + 1] === '*') {
+      skipComment();
+      continue;
+    }
+    if (/\s/.test(css[i])) {
+      i++;
+      continue;
+    }
+    const start = i;
+    while (i < n && css[i] !== '{' && css[i] !== ';') {
+      if (css[i] === '/' && css[i + 1] === '*') {
+        skipComment();
+        continue;
+      }
+      if (css[i] === '"' || css[i] === "'") {
+        const q = css[i++];
+        while (i < n && css[i] !== q) {
+          if (css[i] === '\\') i++;
+          i++;
         }
       }
-
-      if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', boot);
+      i++;
+    }
+    if (i >= n) break;
+    const header = css.slice(start, i).trim();
+    if (css[i] === ';') {
+      out += `${header};`;
+      i++;
+      continue;
+    }
+    i++; // pula '{'
+    const body = readBalanced();
+    if (header.startsWith('@')) {
+      if (/^@(media|supports|layer|container)\b/i.test(header)) {
+        out += `${header}{${scopeCss(body, scope)}}`;
       } else {
-        boot();
+        out += `${header}{${body}}`;
       }
-    })();
-  </script>
-</body>
-</html>`;
+    } else {
+      out += `${scopeSelectorList(header)}{${body}}`;
+    }
+  }
+
+  return out;
+}
+
+async function ensureScopedJsDosCss(): Promise<void> {
+  if (typeof document === 'undefined') return;
+  const existing = document.getElementById(JSDOS_CSS_STYLE_ID);
+  if (existing && existing.tagName === 'STYLE') return;
+  if (existing) existing.remove();
+
+  try {
+    if (!window.__vortexJsDosScopedCss) {
+      const res = await fetch(JSDOS_CSS_URL);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const rawCss = await res.text();
+      window.__vortexJsDosScopedCss = scopeCss(rawCss, `.${JSDOS_SCOPE_CLASS}`);
+    }
+    if (activePlayerMounts <= 0) return;
+    if (!document.getElementById(JSDOS_CSS_STYLE_ID)) {
+      const style = document.createElement('style');
+      style.id = JSDOS_CSS_STYLE_ID;
+      style.textContent = window.__vortexJsDosScopedCss;
+      document.head.appendChild(style);
+    }
+  } catch {
+    // Fallback raro caso o fetch do CSS falhe: carrega o link normalmente e remove ao fechar o player
+    if (activePlayerMounts <= 0) return;
+    if (!document.getElementById(JSDOS_CSS_STYLE_ID)) {
+      const link = document.createElement('link');
+      link.id = JSDOS_CSS_STYLE_ID;
+      link.rel = 'stylesheet';
+      link.href = JSDOS_CSS_URL;
+      document.head.appendChild(link);
+    }
+  }
+}
+
+function removeJsDosCss(): void {
+  if (typeof document === 'undefined') return;
+  const el = document.getElementById(JSDOS_CSS_STYLE_ID);
+  if (el) el.remove();
+}
+
+function loadJsDosRuntime(): Promise<void> {
+  if (typeof window === 'undefined') {
+    return Promise.reject(new Error('Emulador disponível apenas no navegador.'));
+  }
+
+  const cssPromise = ensureScopedJsDosCss();
+
+  if (typeof window.Dos === 'function') {
+    return cssPromise;
+  }
+
+  if (!window.__vortexJsDosPromise) {
+    window.__vortexJsDosPromise = new Promise<void>((resolve, reject) => {
+      const existingScript = document.getElementById('vortex-jsdos-v8-js') as HTMLScriptElement | null;
+      if (existingScript) {
+        if (typeof window.Dos === 'function') {
+          resolve();
+          return;
+        }
+        existingScript.addEventListener('load', () => resolve(), { once: true });
+        existingScript.addEventListener(
+          'error',
+          () => {
+            window.__vortexJsDosPromise = undefined;
+            reject(new Error('Falha ao carregar motor js-dos v8.'));
+          },
+          { once: true }
+        );
+        return;
+      }
+
+      const script = document.createElement('script');
+      script.id = 'vortex-jsdos-v8-js';
+      script.src = JSDOS_JS_URL;
+      script.async = true;
+      script.onload = () => {
+        if (typeof window.Dos === 'function') {
+          resolve();
+        } else {
+          window.__vortexJsDosPromise = undefined;
+          reject(new Error('Motor js-dos carregou sem inicializar window.Dos.'));
+        }
+      };
+      script.onerror = () => {
+        window.__vortexJsDosPromise = undefined;
+        reject(new Error('Não foi possível baixar o emulador MS-DOS (js-dos).'));
+      };
+      document.head.appendChild(script);
+    });
+  }
+
+  return Promise.all([cssPromise, window.__vortexJsDosPromise]).then(() => undefined);
 }
 
 interface DosGamesPlayerProps {
@@ -172,24 +269,27 @@ export const DosGamesPlayer: React.FC<DosGamesPlayerProps> = ({
   onClose
 }) => {
   const wrapperRef = useRef<HTMLDivElement | null>(null);
-  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const dosContainerRef = useRef<HTMLDivElement | null>(null);
+  const dosInstanceRef = useRef<DosInstance | null>(null);
 
   const [statusMessage, setStatusMessage] = useState<string>('Preparando emulador MS-DOS...');
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
-  const [playInfo, setPlayInfo] = useState<DosPlayInfo | null>(null);
   const [resolvedExternalUrl, setResolvedExternalUrl] = useState<string>(
     externalPlayUrl || `https://dos.games/${slug}/play`
   );
   const [reloadNonce, setReloadNonce] = useState<number>(0);
 
-  // Remove qualquer CSS global legado do js-dos que pudesse conflitar com Tailwind / banners laterais
+  // Controla ciclo de vida do CSS do js-dos para nunca deixar resquícios ao sair do jogo
   useEffect(() => {
-    const legacyCss = document.getElementById('vortex-jsdos-v8-css');
-    if (legacyCss) {
-      legacyCss.remove();
-    }
+    activePlayerMounts++;
+    return () => {
+      activePlayerMounts = Math.max(0, activePlayerMounts - 1);
+      if (activePlayerMounts === 0) {
+        removeJsDosCss();
+      }
+    };
   }, []);
 
   useEffect(() => {
@@ -200,54 +300,104 @@ export const DosGamesPlayer: React.FC<DosGamesPlayerProps> = ({
     return () => document.removeEventListener('fullscreenchange', onFsChange);
   }, []);
 
-  // Escuta status/ready/error enviados exclusivamente pelo iframe isolado do emulador
-  useEffect(() => {
-    const onMessage = (event: MessageEvent) => {
-      if (!iframeRef.current || event.source !== iframeRef.current.contentWindow) return;
-      const data = event.data;
-      if (!data || data.source !== 'vortex-dos-player') return;
-
-      if (data.type === 'status' && typeof data.message === 'string') {
-        setStatusMessage(data.message);
-      } else if (data.type === 'ready') {
-        setIsLoading(false);
-        setErrorMessage(null);
-      } else if (data.type === 'error') {
-        setIsLoading(false);
-        setErrorMessage(
-          typeof data.message === 'string' && data.message
-            ? data.message
-            : 'Erro ao iniciar o emulador MS-DOS dentro do site.'
-        );
-      }
-    };
-    window.addEventListener('message', onMessage);
-    return () => window.removeEventListener('message', onMessage);
-  }, []);
-
-  // Busca metadados do jogo no backend antes de montar o iframe isolado
   useEffect(() => {
     let cancelled = false;
-    setIsLoading(true);
-    setErrorMessage(null);
-    setPlayInfo(null);
-    setStatusMessage('Preparando emulador MS-DOS...');
 
-    const fetchPlayInfo = async () => {
+    const cleanupInstance = async () => {
+      const current = dosInstanceRef.current;
+      dosInstanceRef.current = null;
+      if (current?.stop) {
+        try {
+          await current.stop();
+        } catch {
+          // ignore cleanup failures
+        }
+      }
+      if (dosContainerRef.current) {
+        dosContainerRef.current.innerHTML = '';
+      }
+    };
+
+    const bootEmulator = async () => {
+      setIsLoading(true);
+      setErrorMessage(null);
+      setStatusMessage('Carregando motor DOSBox (WebAssembly)...');
+
+      await cleanupInstance();
+
       try {
-        const res = await fetch(`/api/dos-games?action=play-info&slug=${encodeURIComponent(slug)}`);
+        const [, playInfoRes] = await Promise.all([
+          loadJsDosRuntime(),
+          fetch(`/api/dos-games?action=play-info&slug=${encodeURIComponent(slug)}`)
+        ]);
+
         if (cancelled) return;
-        if (!res.ok) {
-          const errJson = await res.json().catch(() => ({}));
-          throw new Error(errJson?.error || `Falha ao preparar jogo MS-DOS (HTTP ${res.status}).`);
+
+        if (!playInfoRes.ok) {
+          const errJson = await playInfoRes.json().catch(() => ({}));
+          throw new Error(errJson?.error || `Falha ao preparar jogo MS-DOS (HTTP ${playInfoRes.status}).`);
         }
-        const info = (await res.json()) as DosPlayInfo;
+
+        const playInfo = (await playInfoRes.json()) as DosPlayInfo;
+        if (playInfo.externalPlayUrl) {
+          setResolvedExternalUrl(playInfo.externalPlayUrl);
+        }
+
+        const mountEl = dosContainerRef.current;
+        if (!mountEl || typeof window.Dos !== 'function') {
+          throw new Error('Contêiner do emulador não está pronto.');
+        }
+
+        if (playInfo.mode === 'jsdos' && playInfo.jsdosEndpoint) {
+          setStatusMessage('Conectando pacote MS-DOS e iniciando DOSBox...');
+          const origin = window.location.origin;
+          const jsdosUrl = `${origin}${playInfo.jsdosEndpoint}&origin=${encodeURIComponent(origin)}`;
+
+          if (cancelled) return;
+          dosInstanceRef.current = window.Dos(mountEl, {
+            url: jsdosUrl,
+            autoStart: true,
+            autoSave: false,
+            theme: 'dark',
+            thinSidebar: true,
+            pathPrefix: JSDOS_EMULATORS_PREFIX
+          });
+          setIsLoading(false);
+          return;
+        }
+
+        setStatusMessage('Baixando arquivos do jogo MS-DOS (.zip)...');
+        const [confRes, zipRes] = await Promise.all([
+          fetch(playInfo.confEndpoint),
+          fetch(`${playInfo.zipEndpoint}&inline=1`)
+        ]);
+
         if (cancelled) return;
-        if (info.externalPlayUrl) {
-          setResolvedExternalUrl(info.externalPlayUrl);
+
+        if (!zipRes.ok) {
+          throw new Error('Não foi possível baixar os arquivos deste jogo MS-DOS para execução interna.');
         }
-        setStatusMessage('Carregando motor DOSBox (WebAssembly)...');
-        setPlayInfo(info);
+
+        const [confText, zipBuf] = await Promise.all([
+          confRes.ok
+            ? confRes.text()
+            : Promise.resolve('[dosbox]\nmachine=svga_s3\nmemsize=16\n\n[autoexec]\n@echo off\nmount c .\nc:\n'),
+          zipRes.arrayBuffer()
+        ]);
+
+        if (cancelled) return;
+
+        setStatusMessage('Inicializando DOSBox no navegador...');
+        dosInstanceRef.current = window.Dos(mountEl, {
+          dosboxConf: confText,
+          initFs: new Uint8Array(zipBuf),
+          autoStart: true,
+          autoSave: false,
+          theme: 'dark',
+          thinSidebar: true,
+          pathPrefix: JSDOS_EMULATORS_PREFIX
+        });
+        setIsLoading(false);
       } catch (err: any) {
         if (cancelled) return;
         setIsLoading(false);
@@ -255,16 +405,13 @@ export const DosGamesPlayer: React.FC<DosGamesPlayerProps> = ({
       }
     };
 
-    void fetchPlayInfo();
+    void bootEmulator();
+
     return () => {
       cancelled = true;
+      void cleanupInstance();
     };
   }, [slug, reloadNonce]);
-
-  const playerSrcDoc = useMemo(() => {
-    if (!playInfo || typeof window === 'undefined') return null;
-    return buildIsolatedPlayerSrcDoc(playInfo, window.location.origin);
-  }, [playInfo]);
 
   const handleToggleFullscreen = async () => {
     const target = wrapperRef.current;
@@ -276,7 +423,7 @@ export const DosGamesPlayer: React.FC<DosGamesPlayerProps> = ({
         await target.requestFullscreen();
       }
     } catch {
-      // fallback ignorado caso navegador bloqueie fullscreen
+      dosInstanceRef.current?.setFullScreen?.(!isFullscreen);
     }
   };
 
@@ -361,9 +508,9 @@ export const DosGamesPlayer: React.FC<DosGamesPlayerProps> = ({
         </div>
       </div>
 
-      {/* Emulator Canvas Area (100% isolado em iframe para o CSS do js-dos não alterar o site nem ocultar banners) */}
+      {/* Emulator Canvas Area (CSS do js-dos isolado em .vortex-dos-scope) */}
       <div
-        className={`relative w-full bg-black ${
+        className={`relative w-full bg-black overflow-hidden ${
           isFullscreen ? 'flex-1 min-h-0' : 'h-[460px] sm:h-[560px] lg:h-[620px]'
         }`}
       >
@@ -409,17 +556,7 @@ export const DosGamesPlayer: React.FC<DosGamesPlayerProps> = ({
           </div>
         )}
 
-        {playerSrcDoc && (
-          <iframe
-            key={`${slug}-${reloadNonce}`}
-            ref={iframeRef}
-            title={`MS-DOS Player - ${gameTitle}`}
-            srcDoc={playerSrcDoc}
-            className="w-full h-full border-0 block bg-black"
-            allow="autoplay; fullscreen; gamepad; pointer-lock"
-            allowFullScreen
-          />
-        )}
+        <div ref={dosContainerRef} className={`${JSDOS_SCOPE_CLASS} w-full h-full`} />
       </div>
     </div>
   );

@@ -217,7 +217,7 @@ export const SidebarBanners: React.FC = () => {
     <>
       {/* TRILHO LATERAL ESQUERDO (2x Skyscraper 160x600) */}
       {(showLeftTop || showLeftBottom) && (
-        <div className="absolute left-2 top-6 bottom-6 z-30 hidden xl:flex flex-col gap-4 w-[162px] pointer-events-none">
+        <div className="absolute left-1 top-6 bottom-6 z-30 hidden xl:flex flex-col gap-4 w-[162px] pointer-events-none">
           {showLeftTop && (
             <AdSlotCard
               title="Adsterra Ad Left Top"
@@ -246,7 +246,7 @@ export const SidebarBanners: React.FC = () => {
 
       {/* TRILHO LATERAL DIREITO (2x Skyscraper 160x600) */}
       {(showRightTop || showRightBottom) && (
-        <div className="absolute right-2 top-6 bottom-6 z-30 hidden xl:flex flex-col gap-4 w-[162px] pointer-events-none">
+        <div className="absolute right-1 top-6 bottom-6 z-30 hidden xl:flex flex-col gap-4 w-[162px] pointer-events-none">
           {showRightTop && (
             <AdSlotCard
               title="Adsterra Ad Right Top"

@@ -20,12 +20,15 @@ import {
 
 const MSDOS_KEY_PATHS = new Set([
   'api/dos-games.ts',
+  'api/igruha.ts',
   'api/cron-sync.ts',
   'api/games.ts',
   'api/sitemap.ts',
   'scripts/sync-daily-backfill.js',
   'scripts/sync-dos-games.js',
+  'scripts/sync-igruha.js',
   'src/services/dosGamesService.ts',
+  'src/services/igruhaService.ts',
   'src/services/supabaseClient.ts',
   'src/services/urlRoutingService.ts',
   'src/services/autoSyncService.ts',
@@ -192,7 +195,7 @@ export const GitHubUpdateTab: React.FC = () => {
               <div>
                 <div className="text-sm font-black">Baixar Pacote de Atualização (.zip)</div>
                 <div className="text-[11px] font-bold opacity-85">
-                  {MSDOS_KEY_PATHS.size} arquivos atualizados (MS-DOS + Layout + Filtros) • Sempre na última versão
+                  {MSDOS_KEY_PATHS.size} arquivos atualizados (MS-DOS + Repack-Igruha + Layout) • Sempre na última versão
                 </div>
               </div>
             </div>
