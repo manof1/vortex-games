@@ -34,7 +34,8 @@ import {
   Info,
   Globe,
   FileText,
-  Zap
+  Zap,
+  Lock
 } from 'lucide-react';
 import { Game, IgdbSearchResult } from '../types';
 import { useGame } from '../context/GameContext';
@@ -44,6 +45,7 @@ import { getBrotherGamePresetCatalog, parseBrotherGameRssXml, fetchBrotherGameLi
 import { getFourFNetPresetCatalog, fetchFourFNetLivePosts } from '../services/fourFNetService';
 import { getDosGamesPresetCatalog, fetchDosGamesCatalog, fetchDosGameDetail } from '../services/dosGamesService';
 import { browseIgruhaCatalog, searchIgruhaLive, importIgruhaGameFromUrl, IgruhaBrowseItem } from '../services/igruhaService';
+import { browseRepackLabCatalog, searchRepackLabLive, importRepackLabGame, RepackLabBrowseItem } from '../services/repackLabService';
 import { GITHUB_ACTIONS_WORKFLOW_YAML, VERCEL_CRON_JSON } from '../services/autoSyncService';
 import { ZUKO_TAPOCHEK_PRESETS } from '../data/zukoTapochekPresets';
 import { createZukoTapochekGame, ZUKO_TAPOCHEK_SUPABASE_SCRIPT } from '../services/zukoTapochekService';
@@ -77,7 +79,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
     hydrateGameById
   } = useGame();
 
-  const [activeTab, setActiveTab] = useState<'igdb' | 'fitgirl' | 'brothergame' | '4fnet' | 'igruha' | 'dosgames' | 'zukotapochek' | 'romspuredlps' | 'autoconsole' | 'manage' | 'comments' | 'backup'>('igdb');
+  const [activeTab, setActiveTab] = useState<'igdb' | 'fitgirl' | 'brothergame' | '4fnet' | 'igruha' | 'repacklab' | 'dosgames' | 'zukotapochek' | 'romspuredlps' | 'autoconsole' | 'manage' | 'comments' | 'backup'>('igdb');
 
   // Brother Game Tab states
   const [brotherGameRssText, setBrotherGameRssText] = useState('');
@@ -117,6 +119,18 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
   const [igruhaError, setIgruhaError] = useState<string | null>(null);
   const [importingIgruhaUrl, setImportingIgruhaUrl] = useState<string | null>(null);
   const [igruhaImportedCount, setIgruhaImportedCount] = useState<number | null>(null);
+
+  // RepackLab Hub Tab states
+  const [repackLabSearch, setRepackLabSearch] = useState('');
+  const [repackLabPage, setRepackLabPage] = useState(1);
+  const [repackLabTotalPages, setRepackLabTotalPages] = useState(1000);
+  const [repackLabTotalPosts, setRepackLabTotalPosts] = useState(20962);
+  const [repackLabFilter, setRepackLabFilter] = useState<'all' | 'games' | 'adult'>('all');
+  const [repackLabItems, setRepackLabItems] = useState<RepackLabBrowseItem[] | null>(null);
+  const [isFetchingRepackLab, setIsFetchingRepackLab] = useState(false);
+  const [repackLabError, setRepackLabError] = useState<string | null>(null);
+  const [importingRepackLabId, setImportingRepackLabId] = useState<number | null>(null);
+  const [repackLabImportedCount, setRepackLabImportedCount] = useState<number | null>(null);
 
   // RomsPure & DLPSGame Tab states
   const [romspurePlatformFilter, setRomspurePlatformFilter] = useState<'ALL' | 'PS1' | 'PS2' | 'PS3' | 'PS4' | 'PSP' | 'Switch' | 'N64' | 'GBA'>('ALL');
@@ -718,6 +732,85 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
     }
   };
 
+  // RepackLab Actions
+  const handleFetchRepackLabLive = async (
+    targetPage = repackLabPage,
+    overrideFilter: 'all' | 'games' | 'adult' = repackLabFilter
+  ) => {
+    setIsFetchingRepackLab(true);
+    setRepackLabError(null);
+    setRepackLabImportedCount(null);
+    try {
+      const cleanQ = repackLabSearch.trim();
+      if (cleanQ.length >= 2) {
+        const items = await searchRepackLabLive(cleanQ, overrideFilter);
+        setRepackLabPage(1);
+        setRepackLabTotalPages(1);
+        setRepackLabItems(items);
+        if (items.length === 0) {
+          setRepackLabError('Nenhum jogo encontrado no RepackLab para esta busca.');
+        }
+      } else {
+        const res = await browseRepackLabCatalog({ page: targetPage, filter: overrideFilter });
+        setRepackLabPage(res.page || targetPage);
+        setRepackLabTotalPages(res.totalPages || 1);
+        setRepackLabTotalPosts(res.total || 20962);
+        setRepackLabItems(res.items || []);
+        if (!res.items || res.items.length === 0) {
+          setRepackLabError('Nenhum título retornado nesta página do RepackLab.');
+        }
+      }
+    } catch (e: any) {
+      setRepackLabError(e?.message || 'Falha ao consultar o catálogo do RepackLab.');
+    } finally {
+      setIsFetchingRepackLab(false);
+    }
+  };
+
+  const handleImportSingleRepackLab = async (item: RepackLabBrowseItem) => {
+    const gameId = `repacklab-${item.postId}`;
+    if (games.some(g => g.id === gameId)) return;
+    setImportingRepackLabId(item.postId);
+    setRepackLabError(null);
+    try {
+      const hydrated = await importRepackLabGame(item.postId);
+      if (!games.some(g => g.id === hydrated.id || g.slug === hydrated.slug)) {
+        addGame(hydrated);
+        setRepackLabImportedCount(prev => (prev || 0) + 1);
+      }
+    } catch (e: any) {
+      setRepackLabError(e?.message || `Não foi possível importar "${item.title}".`);
+    } finally {
+      setImportingRepackLabId(null);
+    }
+  };
+
+  const handleImportAllRepackLabPage = async () => {
+    if (!repackLabItems || repackLabItems.length === 0) return;
+    setIsFetchingRepackLab(true);
+    setRepackLabError(null);
+    let count = 0;
+    try {
+      const pending = repackLabItems.filter(it => !games.some(g => g.id === `repacklab-${it.postId}`));
+      for (const item of pending) {
+        try {
+          setImportingRepackLabId(item.postId);
+          const hydrated = await importRepackLabGame(item.postId);
+          if (!games.some(g => g.id === hydrated.id || g.slug === hydrated.slug)) {
+            addGame(hydrated);
+            count++;
+          }
+        } catch {
+          // Pula posts sem links diretos válidos
+        }
+      }
+      setRepackLabImportedCount(count);
+    } finally {
+      setImportingRepackLabId(null);
+      setIsFetchingRepackLab(false);
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/85 backdrop-blur-md flex justify-center items-start p-2 sm:p-4 md:p-6 animate-fadeIn">
       <div 
@@ -806,6 +899,18 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
           >
             <Download className="w-4 h-4 text-teal-400" />
             <span>Repack-Igruha Hub (8.400+ PC)</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('repacklab')}
+            className={`px-3.5 py-2 rounded-xl font-bold flex items-center gap-2 transition-all shrink-0 ${
+              activeTab === 'repacklab'
+                ? 'bg-fuchsia-500 text-slate-950 shadow-md shadow-fuchsia-500/30'
+                : 'bg-slate-800 text-slate-300 hover:text-white'
+            }`}
+          >
+            <Lock className="w-4 h-4 text-fuchsia-400" />
+            <span>RepackLab Hub (20.900+ PC / +18)</span>
           </button>
 
           <button
@@ -1278,23 +1383,23 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
                 </div>
               </div>
 
-              {/* Daily Backfill Rule Card: Novos + 10 Antigos/Dia até 31/12/2026 (7 sites) */}
+              {/* Daily Backfill Rule Card: Novos + 10 Antigos/Dia por Plataforma e Tipo até 31/12/2026 */}
               <div className="p-5 rounded-2xl bg-gradient-to-r from-cyan-950/60 via-slate-900 to-emerald-950/50 border-2 border-cyan-500/40 space-y-4 shadow-xl">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="space-y-1">
+                  <div className="space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="px-2.5 py-0.5 rounded-md text-[10px] font-black uppercase bg-cyan-500 text-slate-950">
-                        REGRA DIÁRIA AUTOMÁTICA • 7 SITES
+                        REGRA DIÁRIA POR PLATAFORMA & TIPO • 16 CATEGORIAS
                       </span>
                       <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                        Antigos até 31/12/2026 • Pós-data: só novos
+                        10 Antigos/dia até 31/12/2026 • Novos: sempre todos
                       </span>
                     </div>
                     <h4 className="text-base font-black text-white font-display">
-                      Todos os Lançamentos Novos + 10 Antigos/Dia (FitGirl • DODI • Brother Game • 4FNet • IGG-Games • Repack-Igruha • dos.games)
+                      Todos os Lançamentos Novos Sempre + 10 Antigos/Dia por Plataforma & Tipo (PC • Switch • PS1/PS2/PS3 • +18 • MS-DOS)
                     </h4>
-                    <p className="text-xs text-slate-300 max-w-2xl leading-relaxed">
-                      Todos os dias automaticamente (às 00:00 UTC via Vercel Cron), até <strong>31/12/2026</strong> o robô puxa <strong>todos os jogos novos que saírem</strong> e mais <strong>10 jogos antigos por site</strong> (70 antigos/dia no total). A partir de <strong>01/01/2027</strong>, os 6 sites de PC passam a buscar <strong>apenas lançamentos novos</strong>, enquanto o <strong>dos.games (MS-DOS)</strong> continua até concluir 100% do acervo jogável.
+                    <p className="text-xs text-slate-300 max-w-3xl leading-relaxed">
+                      Todos os dias às 00:00 UTC, até <strong>31/12/2026</strong> o robô envia <strong>10 jogos antigos por dia de cada plataforma e tipo</strong> (até 160 antigos/dia divididos em: FitGirl PC & Nintendo Switch, DODI PC, Brother Game Ports & Repacks, 4FNet, IGG-Games, Repack-Igruha Repack/Portable/GOG, RepackLab Normal/+18, PlayStation PS1/PS2/PS3 e dos.games MS-DOS) + <strong>todos os novos sempre</strong>. A partir de <strong>01/01/2027</strong>, puxa apenas lançamentos novos em todas as categorias.
                     </p>
                   </div>
 
@@ -1317,15 +1422,36 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
 
                 {dailyBackfillReport?.summary && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
-                    {[
-                      { label: 'FitGirl Repack', stats: dailyBackfillReport.summary.fitgirl, color: 'text-pink-300 border-pink-500/30' },
-                      { label: 'DODI Repack', stats: dailyBackfillReport.summary.dodi, color: 'text-emerald-300 border-emerald-500/30' },
-                      { label: 'Brother Game', stats: dailyBackfillReport.summary.brothergame, color: 'text-blue-300 border-blue-500/30' },
-                      { label: '4FNet Archive', stats: dailyBackfillReport.summary.fourFNet, color: 'text-orange-300 border-orange-500/30' },
-                      { label: 'IGG-Games (MegaUp)', stats: dailyBackfillReport.summary.iggGames, color: 'text-violet-300 border-violet-500/30' },
-                      { label: 'Repack-Igruha (Torrents)', stats: dailyBackfillReport.summary.repackIgruha, color: 'text-teal-300 border-teal-500/30' },
-                      { label: 'dos.games (MS-DOS)', stats: dailyBackfillReport.summary.dosGames, color: 'text-amber-300 border-amber-400/30' }
-                    ].map(item => (
+                    {(dailyBackfillReport.summary.breakdown
+                      ? [
+                          { label: 'FitGirl • PC Repacks', stats: dailyBackfillReport.summary.breakdown.fitgirlPc, color: 'text-pink-300 border-pink-500/30' },
+                          { label: 'FitGirl • Nintendo Switch', stats: dailyBackfillReport.summary.breakdown.fitgirlSwitch, color: 'text-red-300 border-red-500/30' },
+                          { label: 'DODI • PC Repacks', stats: dailyBackfillReport.summary.breakdown.dodiPc, color: 'text-emerald-300 border-emerald-500/30' },
+                          { label: 'Brother Game • Ports Nativos', stats: dailyBackfillReport.summary.breakdown.brothergamePorts, color: 'text-sky-300 border-sky-500/30' },
+                          { label: 'Brother Game • Repacks/PT-BR', stats: dailyBackfillReport.summary.breakdown.brothergameRepacks, color: 'text-blue-300 border-blue-500/30' },
+                          { label: '4FNet • PC Direto', stats: dailyBackfillReport.summary.breakdown.fourFNetPc, color: 'text-orange-300 border-orange-500/30' },
+                          { label: 'IGG-Games • PC (Sem +18)', stats: dailyBackfillReport.summary.breakdown.iggGamesPc, color: 'text-violet-300 border-violet-500/30' },
+                          { label: 'Igruha • Repacks PC', stats: dailyBackfillReport.summary.breakdown.igruhaRepack, color: 'text-teal-300 border-teal-500/30' },
+                          { label: 'Igruha • Portable (Sem Instalar)', stats: dailyBackfillReport.summary.breakdown.igruhaPortable, color: 'text-cyan-300 border-cyan-500/30' },
+                          { label: 'Igruha • GOG DRM-Free', stats: dailyBackfillReport.summary.breakdown.igruhaGog, color: 'text-emerald-200 border-emerald-400/30' },
+                          { label: 'RepackLab • PC Normal', stats: dailyBackfillReport.summary.breakdown.repackLabNormal, color: 'text-fuchsia-300 border-fuchsia-500/30' },
+                          { label: 'RepackLab • Adulto (+18 Blur)', stats: dailyBackfillReport.summary.breakdown.repackLabAdult, color: 'text-rose-300 border-rose-500/30' },
+                          { label: 'PlayStation • PS1 (PKG/BIN)', stats: dailyBackfillReport.summary.breakdown.zukoPs1, color: 'text-indigo-300 border-indigo-500/30' },
+                          { label: 'PlayStation • PS2 (PKG/ISO)', stats: dailyBackfillReport.summary.breakdown.zukoPs2, color: 'text-purple-300 border-purple-500/30' },
+                          { label: 'PlayStation • PS3 (PKG/CFW)', stats: dailyBackfillReport.summary.breakdown.zukoPs3, color: 'text-violet-200 border-violet-400/30' },
+                          { label: 'dos.games • MS-DOS Original', stats: dailyBackfillReport.summary.breakdown.dosGames, color: 'text-amber-300 border-amber-400/30' }
+                        ]
+                      : [
+                          { label: 'FitGirl Repack', stats: dailyBackfillReport.summary.fitgirl, color: 'text-pink-300 border-pink-500/30' },
+                          { label: 'DODI Repack', stats: dailyBackfillReport.summary.dodi, color: 'text-emerald-300 border-emerald-500/30' },
+                          { label: 'Brother Game', stats: dailyBackfillReport.summary.brothergame, color: 'text-blue-300 border-blue-500/30' },
+                          { label: '4FNet Archive', stats: dailyBackfillReport.summary.fourFNet, color: 'text-orange-300 border-orange-500/30' },
+                          { label: 'IGG-Games (MegaUp)', stats: dailyBackfillReport.summary.iggGames, color: 'text-violet-300 border-violet-500/30' },
+                          { label: 'Repack-Igruha (Torrents)', stats: dailyBackfillReport.summary.repackIgruha, color: 'text-teal-300 border-teal-500/30' },
+                          { label: 'RepackLab (Pré-Instalados)', stats: dailyBackfillReport.summary.repackLab, color: 'text-fuchsia-300 border-fuchsia-500/30' },
+                          { label: 'dos.games (MS-DOS)', stats: dailyBackfillReport.summary.dosGames, color: 'text-amber-300 border-amber-400/30' }
+                        ]
+                    ).map(item => (
                       <div key={item.label} className={`p-3 rounded-xl bg-slate-950/80 border ${item.color} space-y-1`}>
                         <div className="text-xs font-black">{item.label}</div>
                         <div className="text-[11px] text-slate-300">
@@ -1401,7 +1527,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
                       </button>
                     </div>
                     <p className="text-[11px] text-slate-400">
-                      Já configurado em <code className="text-emerald-300 bg-slate-950 px-1 py-0.5 rounded">vercel.json</code>. A Vercel executa a regra diária (novos + 10 antigos de cada site) automaticamente todo dia à 00:00 UTC.
+                      Já configurado em <code className="text-emerald-300 bg-slate-950 px-1 py-0.5 rounded">vercel.json</code>. A Vercel executa a regra diária (todos os novos sempre + 10 antigos por plataforma e tipo até 31/12/2026) automaticamente todo dia à 00:00 UTC.
                     </p>
                     <pre className="p-2.5 rounded-lg bg-slate-950 text-[10px] text-emerald-300 font-mono overflow-x-auto max-h-32">
                       {VERCEL_CRON_JSON}
@@ -2076,6 +2202,215 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
                               }`}
                             >
                               {alreadyAdded ? 'No Site' : isImportingThis ? 'Gerando Magnet...' : 'Importar'}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* TAB: REPACKLAB HUB (https://repacklab.com/) */}
+          {activeTab === 'repacklab' && (
+            <div className="space-y-6">
+              <div className="p-5 rounded-2xl bg-gradient-to-r from-fuchsia-950/70 via-slate-900 to-rose-950/50 border-2 border-fuchsia-500/40 space-y-3 shadow-xl">
+                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="px-2.5 py-0.5 rounded-md text-[10px] font-black uppercase bg-fuchsia-400 text-slate-950 shadow-sm">
+                        PRÉ-INSTALADOS + PROTEÇÃO +18 AUTOMÁTICA • {repackLabTotalPosts.toLocaleString('pt-BR')} TÍTULOS
+                      </span>
+                      <span className="text-xs text-fuchsia-300 font-mono flex items-center gap-1">
+                        <Globe className="w-3.5 h-3.5" /> repacklab.com
+                      </span>
+                    </div>
+
+                    <h3 className="text-lg font-black text-white font-display">
+                      RepackLab Hub: Jogos Pré-Instalados & Catálogo Adulto (+18 Borrado)
+                    </h3>
+                    <p className="text-xs text-slate-300 max-w-2xl leading-relaxed">
+                      Integração via API REST do <a href="https://repacklab.com/" target="_blank" rel="noopener noreferrer" className="text-fuchsia-300 hover:underline font-bold">repacklab.com</a> com extração automática de links diretos (DataNodes, FileKeeper, GoFile) e marcação automática <strong>Adulto 18+</strong> — exibindo capa borrada e bloqueio rígido para visitantes ou menores de 18 anos.
+                    </p>
+                  </div>
+
+                  <a
+                    href="https://repacklab.com/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-3.5 py-2 rounded-xl text-xs font-bold bg-fuchsia-500/20 hover:bg-fuchsia-500/35 text-fuchsia-200 border border-fuchsia-400/40 flex items-center gap-1.5 transition-all shrink-0"
+                  >
+                    <span>Visitar RepackLab</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                </div>
+              </div>
+
+              <div className="p-5 rounded-2xl bg-slate-950/60 border border-slate-800 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h4 className="text-sm font-bold text-white flex items-center gap-2">
+                      <Search className="w-4 h-4 text-fuchsia-400" />
+                      Explorar e Importar ao Vivo do Acervo RepackLab
+                    </h4>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Filtre entre jogos normais ou títulos +18 e importe gradualmente ou em lote para o seu Supabase.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      { id: 'all' as const, label: 'Todos (~20.900)' },
+                      { id: 'games' as const, label: 'Somente Normais (~12.600)' },
+                      { id: 'adult' as const, label: '🔞 Somente Adulto +18 (~8.300)' }
+                    ].map(f => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => {
+                          setRepackLabFilter(f.id);
+                          setRepackLabSearch('');
+                          handleFetchRepackLabLive(1, f.id);
+                        }}
+                        className={`px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all cursor-pointer ${
+                          repackLabFilter === f.id && !repackLabSearch.trim()
+                            ? 'bg-fuchsia-500 text-slate-950'
+                            : 'bg-slate-900 text-slate-300 hover:bg-slate-800 border border-slate-800'
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="text"
+                    value={repackLabSearch}
+                    onChange={e => setRepackLabSearch(e.target.value)}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter') handleFetchRepackLabLive(1);
+                    }}
+                    placeholder="Buscar jogo no RepackLab (ou deixe vazio para navegar página por página)..."
+                    className="flex-1 px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-fuchsia-400"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleFetchRepackLabLive(1)}
+                    disabled={isFetchingRepackLab}
+                    className="px-5 py-2.5 rounded-xl font-black text-xs bg-fuchsia-400 hover:bg-fuchsia-300 text-slate-950 transition-all flex items-center justify-center gap-2 shrink-0 cursor-pointer disabled:opacity-50"
+                  >
+                    {isFetchingRepackLab ? (
+                      <>
+                        <RefreshCw className="w-4 h-4 animate-spin" />
+                        <span>Consultando...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Search className="w-4 h-4" />
+                        <span>Buscar / Listar</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {repackLabImportedCount !== null && (
+                  <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs flex items-center gap-2 animate-fadeIn">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <span>{repackLabImportedCount} jogo(s) do RepackLab importado(s) com links diretos e marcação +18 automática!</span>
+                  </div>
+                )}
+
+                {repackLabError && (
+                  <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
+                    <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+                    <span>{repackLabError}</span>
+                  </div>
+                )}
+
+                {repackLabItems && repackLabItems.length > 0 && (
+                  <div className="space-y-3 pt-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-white">
+                        {repackLabSearch.trim().length >= 2
+                          ? `${repackLabItems.length} resultado(s) encontrados`
+                          : `Página ${repackLabPage} de ${repackLabTotalPages}`}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        {repackLabSearch.trim().length < 2 && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => handleFetchRepackLabLive(Math.max(1, repackLabPage - 1))}
+                              disabled={repackLabPage <= 1 || isFetchingRepackLab}
+                              className="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 disabled:opacity-40 cursor-pointer"
+                            >
+                              Anterior
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleFetchRepackLabLive(Math.min(repackLabTotalPages, repackLabPage + 1))}
+                              disabled={repackLabPage >= repackLabTotalPages || isFetchingRepackLab}
+                              className="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 disabled:opacity-40 cursor-pointer"
+                            >
+                              Próxima
+                            </button>
+                          </>
+                        )}
+                        <button
+                          type="button"
+                          onClick={handleImportAllRepackLabPage}
+                          disabled={isFetchingRepackLab}
+                          className="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950 transition-all cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
+                        >
+                          <Check className="w-3.5 h-3.5 stroke-[3]" />
+                          <span>Importar Página ({repackLabItems.length})</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-96 overflow-y-auto pr-1">
+                      {repackLabItems.map(item => {
+                        const alreadyAdded = games.some(g => g.id === `repacklab-${item.postId}`);
+                        const isImportingThis = importingRepackLabId === item.postId;
+                        return (
+                          <div key={item.postId} className="p-3 rounded-xl bg-slate-900 border border-slate-800 flex items-center gap-3">
+                            <div className="relative w-12 h-14 rounded-lg overflow-hidden shrink-0 bg-slate-950">
+                              <img
+                                src={item.coverUrl || 'https://images.unsplash.com/photo-1550745165-9bc0b252726f?auto=format&fit=crop&w=400&q=80'}
+                                alt={item.title}
+                                referrerPolicy="no-referrer"
+                                className={`w-full h-full object-cover ${item.isAdult ? 'blur-md brightness-50' : ''}`}
+                              />
+                              {item.isAdult && (
+                                <span className="absolute inset-0 flex items-center justify-center text-[9px] font-black text-white bg-rose-950/50">
+                                  🔞 +18
+                                </span>
+                              )}
+                            </div>
+                            <div className="overflow-hidden flex-1 min-w-0">
+                              <h5 className="text-xs font-bold text-white truncate">{item.title}</h5>
+                              <p className="text-[10px] text-slate-400 truncate">
+                                {item.sizeLabel || 'Pré-Instalado PC'} {item.isAdult ? '• Adulto +18' : '• Livre'}
+                              </p>
+                              <span className="text-[9px] text-fuchsia-300 font-semibold">
+                                {item.isAdult ? 'Protegido com Blur +18 automático' : 'Download Direto Pré-Instalado'}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleImportSingleRepackLab(item)}
+                              disabled={alreadyAdded || isImportingThis || isFetchingRepackLab}
+                              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold shrink-0 transition-all ${
+                                alreadyAdded
+                                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 cursor-default'
+                                  : 'bg-fuchsia-400 hover:bg-fuchsia-300 text-slate-950 cursor-pointer disabled:opacity-50'
+                              }`}
+                            >
+                              {alreadyAdded ? 'No Site' : isImportingThis ? 'Importando...' : 'Importar'}
                             </button>
                           </div>
                         );

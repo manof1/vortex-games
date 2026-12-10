@@ -15,6 +15,22 @@ interface VercelResponse {
 }
 
 const DOS_GAMES_ORIGIN = 'https://dos.games';
+const DOS_EMULATOR_BASE = 'https://dos.games/emulator/v/1fde0b9988f3';
+const ALLOWED_EMU_FILES = new Set([
+  'js-dos.js',
+  'js-dos.css',
+  'emulators/emulators.js',
+  'emulators/wlibzip.js',
+  'emulators/wlibzip.wasm',
+  'emulators/wdosbox.js',
+  'emulators/wdosbox.wasm',
+  'emulators/wdosbox-jspi.js',
+  'emulators/wdosbox-jspi.wasm',
+  'emulators/wdosbox-x.js',
+  'emulators/wdosbox-x.wasm',
+  'emulators/wdosbox-x-jspi.js',
+  'emulators/wdosbox-x-jspi.wasm'
+]);
 const BOT_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const SLUG_REGEX = /^[a-z0-9][a-z0-9-]{0,120}$/;
 const SOCKDRIVE_SUBPATH_REGEX = /^[a-zA-Z0-9._/-]+\.(?:metaj|raw)$/;
@@ -504,14 +520,26 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     try {
       const playUrl = `${DOS_GAMES_ORIGIN}/${slug}/play`;
-      const playRes = await fetch(playUrl, {
-        headers: {
-          'User-Agent': BOT_UA,
-          Accept: 'text/html,application/xhtml+xml',
-          Referer: `${DOS_GAMES_ORIGIN}/${slug}`
-        },
-        signal: AbortSignal.timeout(15000)
-      });
+      const defaultBundleUrl = `${DOS_GAMES_ORIGIN}/games/${slug}.zip`;
+
+      const [playRes, headRes] = await Promise.all([
+        fetch(playUrl, {
+          headers: {
+            'User-Agent': BOT_UA,
+            Accept: 'text/html,application/xhtml+xml',
+            Referer: `${DOS_GAMES_ORIGIN}/${slug}`
+          },
+          signal: AbortSignal.timeout(15000)
+        }),
+        fetch(defaultBundleUrl, {
+          method: 'HEAD',
+          headers: {
+            'User-Agent': BOT_UA,
+            Referer: playUrl
+          },
+          signal: AbortSignal.timeout(8000)
+        }).catch(() => null)
+      ]);
 
       if (!playRes.ok) {
         return res.status(playRes.status === 404 ? 404 : 502).json({
@@ -520,13 +548,24 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
 
       const html = await playRes.text();
-      const jsdosMatch = html.match(/(?:https:\/\/dos\.games)?(\/sockdrive\/[a-zA-Z0-9._/-]+\.jsdos)/i);
+      const unescapedHtml = html.replace(/\\"/g, '"');
+      const jsdosMatch = unescapedHtml.match(/(?:https:\/\/dos\.games)?(\/sockdrive\/[a-zA-Z0-9._/-]+\.jsdos)/i);
       const jsdosPath = jsdosMatch?.[1] && JSDOS_PATH_REGEX.test(jsdosMatch[1]) && !jsdosMatch[1].includes('..')
         ? jsdosMatch[1]
         : null;
 
+      const runtimeKindMatch = unescapedHtml.match(/"runtimeKind"\s*:\s*"([^"]+)"/);
+      const backendMatch = unescapedHtml.match(/"backend"\s*:\s*"([^"]+)"/);
+      const hasControlsUrl = /"controlsUrl"\s*:\s*"[^"]+"/i.test(unescapedHtml);
+      const bundleSizeRaw = headRes?.ok ? headRes.headers.get('content-length') : null;
+      const bundleSizeBytes = bundleSizeRaw && Number.isFinite(Number(bundleSizeRaw)) ? Number(bundleSizeRaw) : null;
+
+      const runtimeKind = runtimeKindMatch?.[1] || 'dosbox';
+      const backend = backendMatch?.[1] || 'dosboxX';
+
+      res.setHeader('Cache-Control', 'public, s-maxage=1800, stale-while-revalidate=3600');
+
       if (jsdosPath) {
-        res.setHeader('Cache-Control', 'public, s-maxage=1800, stale-while-revalidate=3600');
         return res.status(200).json({
           slug,
           mode: 'jsdos',
@@ -534,22 +573,60 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           jsdosEndpoint: `/api/dos-games?action=play-jsdos&slug=${encodeURIComponent(slug)}&path=${encodeURIComponent(jsdosPath)}`,
           zipEndpoint: `/api/dos-games?action=bundle&slug=${encodeURIComponent(slug)}`,
           confEndpoint: `/api/dos-games?action=conf&slug=${encodeURIComponent(slug)}`,
+          controlsEndpoint: hasControlsUrl ? `/api/dos-games?action=controls&slug=${encodeURIComponent(slug)}` : null,
+          bundleSizeBytes,
+          runtimeKind,
+          backend,
           externalPlayUrl: playUrl
         });
       }
 
-      res.setHeader('Cache-Control', 'public, s-maxage=1800, stale-while-revalidate=3600');
       return res.status(200).json({
         slug,
-        mode: 'zip',
+        mode: 'compose-jsdos',
         jsdosPath: null,
         jsdosEndpoint: null,
         zipEndpoint: `/api/dos-games?action=bundle&slug=${encodeURIComponent(slug)}`,
         confEndpoint: `/api/dos-games?action=conf&slug=${encodeURIComponent(slug)}`,
+        controlsEndpoint: hasControlsUrl ? `/api/dos-games?action=controls&slug=${encodeURIComponent(slug)}` : null,
+        bundleSizeBytes,
+        runtimeKind,
+        backend,
         externalPlayUrl: playUrl
       });
     } catch (err: any) {
       return res.status(500).json({ error: err?.message || 'Erro ao preparar inicialização do emulador MS-DOS' });
+    }
+  }
+
+  if (action === 'controls') {
+    const slug = getQueryParam(req, 'slug').trim().toLowerCase();
+    if (!SLUG_REGEX.test(slug)) {
+      return res.status(400).json({ error: 'Identificador de jogo inválido.' });
+    }
+
+    try {
+      const controlsUrl = `${DOS_GAMES_ORIGIN}/api/games/${slug}/controls.json`;
+      const playUrl = `${DOS_GAMES_ORIGIN}/${slug}/play`;
+      const controlsRes = await fetch(controlsUrl, {
+        headers: {
+          'User-Agent': BOT_UA,
+          Referer: playUrl,
+          Accept: 'application/json, */*'
+        },
+        signal: AbortSignal.timeout(10000)
+      });
+
+      if (!controlsRes.ok) {
+        res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400');
+        return res.status(200).json({});
+      }
+
+      const data = await controlsRes.json().catch(() => ({}));
+      res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400');
+      return res.status(200).json(data || {});
+    } catch {
+      return res.status(200).json({});
     }
   }
 
@@ -577,6 +654,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       } else {
         confText = '[dosbox]\nmachine=svga_s3\nmemsize=16\n\n[cpu]\ncore=auto\ncycles=auto\n\n[autoexec]\n@echo off\nmount c .\nc:\n';
       }
+
+      const requestOrigin = resolveRequestOrigin(req);
+      const sockdriveProxyPrefix = `${requestOrigin}/api/dos-games?action=sockdrive&slug=${encodeURIComponent(slug)}&subpath=`;
+      confText = confText.replace(/https:\/\/dos\.games\/sockdrive\//g, sockdriveProxyPrefix);
 
       res.setHeader('Content-Type', 'text/plain; charset=utf-8');
       res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400');
@@ -728,16 +809,36 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const targetZipUrl = `${DOS_GAMES_ORIGIN}/games/${slug}.zip`;
       const refererUrl = `${DOS_GAMES_ORIGIN}/${slug}/play`;
 
+      const startParam = getQueryParam(req, 'start').trim();
+      const endParam = getQueryParam(req, 'end').trim();
+      const rawRangeHeader = Array.isArray(req.headers.range) ? req.headers.range[0] : req.headers.range;
+
+      let rangeHeader: string | undefined;
+      if (startParam !== '' && endParam !== '' && /^\d+$/.test(startParam) && /^\d+$/.test(endParam)) {
+        const s = Number(startParam);
+        const e = Number(endParam);
+        if (s >= 0 && e >= s && (e - s + 1) <= 4 * 1024 * 1024) {
+          rangeHeader = `bytes=${s}-${e}`;
+        }
+      } else if (rawRangeHeader && /^bytes=\d+-\d+$/.test(rawRangeHeader.trim())) {
+        rangeHeader = rawRangeHeader.trim();
+      }
+
+      const fetchHeaders: Record<string, string> = {
+        'User-Agent': BOT_UA,
+        Referer: refererUrl
+      };
+      if (rangeHeader && req.method !== 'HEAD') {
+        fetchHeaders.Range = rangeHeader;
+      }
+
       const zipRes = await fetch(targetZipUrl, {
         method: req.method === 'HEAD' ? 'HEAD' : 'GET',
-        headers: {
-          'User-Agent': BOT_UA,
-          Referer: refererUrl
-        },
+        headers: fetchHeaders,
         signal: AbortSignal.timeout(30000)
       });
 
-      if (!zipRes.ok) {
+      if (!zipRes.ok && zipRes.status !== 206) {
         return res.status(zipRes.status === 404 ? 404 : 502).json({
           error: 'Pacote MS-DOS (.zip) indisponível para este título.'
         });
@@ -750,13 +851,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       const contentLengthHeader = zipRes.headers.get('content-length');
       const declaredSize = contentLengthHeader ? Number(contentLengthHeader) : 0;
-      if (declaredSize > MAX_ZIP_BYTES) {
+      if (!rangeHeader && declaredSize > MAX_ZIP_BYTES) {
         return res.status(413).json({ error: 'Pacote excede o limite máximo suportado pelo proxy.' });
       }
 
-      res.setHeader('Content-Type', 'application/zip');
+      res.setHeader('Content-Type', rangeHeader ? 'application/octet-stream' : 'application/zip');
+      res.setHeader('Accept-Ranges', 'bytes');
+      const contentRange = zipRes.headers.get('content-range');
+      if (contentRange) {
+        res.setHeader('Content-Range', contentRange);
+      }
       const inlinePlay = getQueryParam(req, 'inline') === '1';
-      if (!inlinePlay) {
+      if (!inlinePlay && !rangeHeader) {
         res.setHeader('Content-Disposition', `attachment; filename="${slug}-msdos.zip"`);
       }
       res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -766,22 +872,98 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
 
       if (req.method === 'HEAD') {
-        return res.status(200).end();
+        return res.status(zipRes.status === 206 ? 206 : 200).end();
       }
 
       const arrayBuffer = await zipRes.arrayBuffer();
-      if (arrayBuffer.byteLength > MAX_ZIP_BYTES) {
+      if (!rangeHeader && arrayBuffer.byteLength > MAX_ZIP_BYTES) {
         return res.status(413).json({ error: 'Pacote excede o limite máximo suportado.' });
       }
       const buffer = Buffer.from(arrayBuffer);
 
-      res.status(200);
+      res.status(zipRes.status === 206 ? 206 : 200);
       if (typeof res.send === 'function') {
         return res.send(buffer);
       }
       return res.end(buffer);
     } catch (err: any) {
       return res.status(500).json({ error: err?.message || 'Erro ao baixar pacote MS-DOS' });
+    }
+  }
+
+  if (action === 'emu') {
+    const file = getQueryParam(req, 'file').trim().replace(/^\/+/, '');
+    if (!ALLOWED_EMU_FILES.has(file)) {
+      return res.status(400).json({ error: 'Arquivo do emulador não permitido.' });
+    }
+
+    try {
+      const targetUrl = `${DOS_EMULATOR_BASE}/${file}`;
+      const startParam = getQueryParam(req, 'start').trim();
+      const endParam = getQueryParam(req, 'end').trim();
+      const rawRangeHeader = Array.isArray(req.headers.range) ? req.headers.range[0] : req.headers.range;
+
+      let rangeHeader: string | undefined;
+      if (startParam !== '' && endParam !== '' && /^\d+$/.test(startParam) && /^\d+$/.test(endParam)) {
+        const s = Number(startParam);
+        const e = Number(endParam);
+        if (s >= 0 && e >= s && (e - s + 1) <= 4 * 1024 * 1024) {
+          rangeHeader = `bytes=${s}-${e}`;
+        }
+      } else if (rawRangeHeader && /^bytes=\d+-\d+$/.test(rawRangeHeader.trim())) {
+        rangeHeader = rawRangeHeader.trim();
+      }
+
+      const fetchHeaders: Record<string, string> = {
+        'User-Agent': BOT_UA,
+        Referer: `${DOS_GAMES_ORIGIN}/`
+      };
+      if (rangeHeader && req.method !== 'HEAD') {
+        fetchHeaders.Range = rangeHeader;
+      }
+
+      const upstream = await fetch(targetUrl, {
+        method: req.method === 'HEAD' ? 'HEAD' : 'GET',
+        headers: fetchHeaders,
+        signal: AbortSignal.timeout(30000)
+      });
+
+      if (!upstream.ok && upstream.status !== 206) {
+        return res.status(upstream.status === 404 ? 404 : 502).json({
+          error: `Erro ao carregar runtime do emulador (HTTP ${upstream.status}).`
+        });
+      }
+
+      const contentType = file.endsWith('.wasm')
+        ? (rangeHeader ? 'application/octet-stream' : 'application/wasm')
+        : file.endsWith('.css')
+          ? 'text/css; charset=utf-8'
+          : 'application/javascript; charset=utf-8';
+
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Accept-Ranges', 'bytes');
+      const contentRange = upstream.headers.get('content-range');
+      if (contentRange) {
+        res.setHeader('Content-Range', contentRange);
+      }
+      const contentLengthHeader = upstream.headers.get('content-length');
+      if (contentLengthHeader) {
+        res.setHeader('Content-Length', contentLengthHeader);
+      }
+      res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=604800, stale-while-revalidate=604800');
+
+      if (req.method === 'HEAD') {
+        return res.status(upstream.status === 206 ? 206 : 200).end();
+      }
+
+      const buf = Buffer.from(await upstream.arrayBuffer());
+      res.status(upstream.status === 206 ? 206 : 200);
+      if (typeof res.send === 'function') {
+        return res.send(buf);
+      }
+      return res.end(buf);
+    } catch (err: any) {
+      return res.status(500).json({ error: err?.message || 'Erro ao carregar runtime do emulador' });
     }
   }
 

@@ -35,6 +35,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onClose, initialMode }) =>
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [birthDate, setBirthDate] = useState('');
   
   // Login fields
   const [loginIdentifier, setLoginIdentifier] = useState('');
@@ -51,10 +52,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onClose, initialMode }) =>
       setErrorMessage('Por favor, informe seu nome de usuário ou apelido.');
       return;
     }
+    if (!birthDate.trim()) {
+      setErrorMessage('Informe sua data de nascimento (necessária para verificação de maioridade +18).');
+      return;
+    }
 
     setIsLoading(true);
-    // Registro local com sincronização automática
-    const success = register(name.trim(), email.trim(), password);
+    // Registro local com sincronização automática e verificação +18
+    const success = register(name.trim(), email.trim(), password, birthDate.trim());
     if (success) {
       if (email.trim() && password.trim().length >= 6) {
         try {
@@ -100,7 +105,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onClose, initialMode }) =>
       if (loginIdentifier.includes('@') && loginPassword) {
         const supaRes = await signInUserWithSupabase(loginIdentifier.trim(), loginPassword);
         if (supaRes.success && supaRes.user) {
-          register(supaRes.user.user_metadata?.display_name || loginIdentifier.split('@')[0], loginIdentifier.trim(), loginPassword);
+          register(
+            supaRes.user.user_metadata?.display_name || loginIdentifier.split('@')[0],
+            loginIdentifier.trim(),
+            loginPassword,
+            supaRes.user.user_metadata?.birth_date
+          );
           setIsLoading(false);
           setSuccessMessage('✓ Conectado com sucesso via Nuvem!');
           setTimeout(() => {
@@ -320,6 +330,23 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onClose, initialMode }) =>
                   placeholder="••••••••"
                   className="w-full px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-cyan-500"
                 />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Data de Nascimento * <span className="text-[11px] font-normal text-rose-500 dark:text-rose-400">(Verificação de Maioridade +18)</span>
+                </label>
+                <input
+                  type="date"
+                  required
+                  max={new Date().toISOString().split('T')[0]}
+                  value={birthDate}
+                  onChange={e => setBirthDate(e.target.value)}
+                  className="w-full px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500"
+                />
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                  Jogos marcados como <strong>Adulto +18</strong> permanecem borrados para menores de 18 anos e visitantes sem login.
+                </p>
               </div>
 
               <button

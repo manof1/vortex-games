@@ -5,6 +5,7 @@ import { ZUKO_TAPOCHEK_PRESETS } from './zukoTapochekPresets';
 import { BROTHERGAME_PRESET_GAMES } from './brotherGameCatalog';
 import { FOURFNET_PRESET_GAMES } from './fourFNetPresets';
 import { getDosGamesPresetCatalog } from '../services/dosGamesService';
+import { REPACKLAB_PRESET_GAMES } from './repackLabPresets';
 
 export const INITIAL_GAMES: Game[] = [
   ...SUPABASE_SYNCED_GAMES,
@@ -13,6 +14,7 @@ export const INITIAL_GAMES: Game[] = [
   ...BROTHERGAME_PRESET_GAMES,
   ...FOURFNET_PRESET_GAMES,
   ...getDosGamesPresetCatalog(),
+  ...REPACKLAB_PRESET_GAMES,
   {
     id: 'bloodborne-complete',
     title: 'Bloodborne: Game of the Year Edition',

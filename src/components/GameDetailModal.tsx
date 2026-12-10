@@ -53,6 +53,7 @@ import { sanitizeMagnetLink } from '../utils/magnetUtils';
 import { getCriticScores, getMetacriticBadgeColor, getOpenCriticTierColor } from '../utils/ratingUtils';
 import { getGameCover, getGameBanner, handleImageError } from '../utils/imageUtils';
 import { isRiotPixelsLink } from '../utils/linkFilters';
+import { isAdultGame, calculateAgeFromBirthDate } from '../utils/adultUtils';
 import { 
   updateBrowserUrlForGame, 
   getGamePath, 
@@ -96,7 +97,12 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
     openCanIRunIt,
     openUtilities,
     updateGame,
-    hydratingGameId
+    hydratingGameId,
+    isAdultVerified,
+    adultGateReason,
+    adultBlurEnabled,
+    setAdultBlurEnabled,
+    updateUserProfile
   } = useGame();
 
   // Contabiliza 1 acesso real sempre que o usuário abre este jogo
@@ -119,9 +125,37 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
   const [isScannerOpen, setIsScannerOpen] = useState(false);
   const [copiedGithubPayload, setCopiedGithubPayload] = useState(false);
   const [isDosPlayerOpen, setIsDosPlayerOpen] = useState(false);
+  const [inlineBirthDate, setInlineBirthDate] = useState('');
+  const [ageCheckError, setAgeCheckError] = useState('');
+
+  const adultContent = isAdultGame(game);
+  const canAccessAdult = !adultContent || isAdultVerified;
+  const shouldBlurDetailMedia = adultContent && (!isAdultVerified || adultBlurEnabled);
+
+  const handleInlineVerifyBirthDate = (e: React.FormEvent) => {
+    e.preventDefault();
+    setAgeCheckError('');
+    if (!inlineBirthDate.trim()) {
+      setAgeCheckError('Informe sua data de nascimento completa.');
+      return;
+    }
+    const age = calculateAgeFromBirthDate(inlineBirthDate);
+    if (age === null) {
+      setAgeCheckError('Data de nascimento inválida.');
+      return;
+    }
+    updateUserProfile({
+      birthDate: inlineBirthDate.trim(),
+      isAdultVerified: age >= 18
+    });
+    if (age < 18) {
+      setAgeCheckError('Acesso negado: sua data de nascimento indica menor de 18 anos.');
+    }
+  };
 
   useEffect(() => {
     setIsDosPlayerOpen(false);
+    setAgeCheckError('');
   }, [game?.id]);
 
   // Controle de link permanente e compartilhamento direto (/game/:slug/:tab)
@@ -454,7 +488,11 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
             alt={game.title} 
             referrerPolicy="no-referrer"
             onError={(e) => handleImageError(e, game)}
-            className="w-full h-full object-cover filter brightness-[0.7] transform scale-105"
+            className={`w-full h-full object-cover transform transition-all ${
+              shouldBlurDetailMedia
+                ? 'filter blur-2xl brightness-[0.3] scale-110 select-none pointer-events-none'
+                : 'filter brightness-[0.7] scale-105'
+            }`}
           />
           <div className="absolute inset-0 bg-gradient-to-t from-slate-900 via-slate-900/60 to-transparent" />
           <div className="absolute inset-0 bg-gradient-to-r from-slate-900 via-transparent to-transparent" />
@@ -466,6 +504,23 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
                 <span className="px-2.5 py-0.5 rounded-md text-xs font-bold uppercase tracking-wider bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">
                   {game.repackInfo.repacker}
                 </span>
+
+                {adultContent && (
+                  <span className="px-2.5 py-0.5 rounded-md text-xs font-black uppercase bg-rose-600 text-white border border-rose-400 flex items-center gap-1 shadow-sm">
+                    <span>🔞</span>
+                    <span>ADULTO +18</span>
+                  </span>
+                )}
+
+                {adultContent && isAdultVerified && (
+                  <button
+                    type="button"
+                    onClick={() => setAdultBlurEnabled(!adultBlurEnabled)}
+                    className="px-2.5 py-0.5 rounded-md text-xs font-bold bg-slate-900/90 hover:bg-slate-800 text-slate-200 border border-slate-700 cursor-pointer transition-all"
+                  >
+                    {adultBlurEnabled ? '👁️ Revelar Mídia +18' : '🫣 Borrar Mídia +18'}
+                  </button>
+                )}
 
                 {/* Plataformas Disponíveis no Perfil Canônico deste Jogo */}
                 {platformCategories.map(cat => {
@@ -897,6 +952,76 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
                 </div>
               )}
 
+              {/* ADULT (+18) AGE GATE BLOCK */}
+              {!canAccessAdult ? (
+                <div className="p-6 sm:p-8 rounded-2xl bg-gradient-to-br from-rose-950/60 via-slate-950 to-slate-900 border-2 border-rose-500/50 text-center space-y-4 shadow-2xl">
+                  <div className="w-14 h-14 mx-auto rounded-2xl bg-rose-500/20 border border-rose-500/40 flex items-center justify-center text-rose-400">
+                    <Lock className="w-7 h-7" />
+                  </div>
+                  <div className="space-y-1.5 max-w-lg mx-auto">
+                    <span className="inline-block px-3 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider bg-rose-600 text-white">
+                      🔞 Conteúdo Adulto (+18) Protegido
+                    </span>
+                    <h4 className="text-lg font-black text-white font-display">
+                      Verificação de Cadastro e Maioridade Obrigatória
+                    </h4>
+                    <p className="text-xs text-slate-300 leading-relaxed">
+                      {adultGateReason === 'not_logged_in'
+                        ? 'Por segurança, imagens e links de download de títulos adultos (+18) ficam borrados e bloqueados para visitantes. Crie sua conta gratuita ou entre informando sua data de nascimento.'
+                        : adultGateReason === 'missing_birthdate'
+                        ? 'Você está conectado, mas ainda não informou sua data de nascimento. Confirme abaixo para provar ser maior de 18 anos e desbloquear este título.'
+                        : 'Acesso bloqueado: a data de nascimento registrada nesta conta indica idade inferior a 18 anos.'}
+                    </p>
+                  </div>
+
+                  {adultGateReason === 'not_logged_in' && (
+                    <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => openAuthModal('register', '🔞 Cadastre-se com sua data de nascimento (18+) para liberar jogos adultos.')}
+                        className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black shadow-lg shadow-rose-600/30 transition-all cursor-pointer"
+                      >
+                        Criar Conta (+18)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openAuthModal('login', '🔞 Entre na sua conta verificada (+18) para liberar este conteúdo.')}
+                        className="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-bold transition-all cursor-pointer"
+                      >
+                        Já Tenho Conta
+                      </button>
+                    </div>
+                  )}
+
+                  {adultGateReason === 'missing_birthdate' && (
+                    <form onSubmit={handleInlineVerifyBirthDate} className="max-w-sm mx-auto space-y-3 pt-1">
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-300 mb-1">
+                          Data de Nascimento (Obrigatória para +18)
+                        </label>
+                        <input
+                          type="date"
+                          required
+                          max={new Date().toISOString().split('T')[0]}
+                          value={inlineBirthDate}
+                          onChange={e => setInlineBirthDate(e.target.value)}
+                          className="w-full px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:outline-none focus:border-rose-500"
+                        />
+                      </div>
+                      {ageCheckError && (
+                        <p className="text-xs font-bold text-rose-400">{ageCheckError}</p>
+                      )}
+                      <button
+                        type="submit"
+                        className="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black shadow-lg shadow-rose-600/30 transition-all cursor-pointer"
+                      >
+                        Confirmar Idade (+18) e Desbloquear
+                      </button>
+                    </form>
+                  )}
+                </div>
+              ) : (
+                <>
               {/* STATUS DE DOWNLOADS DIRETOS E LIBERADOS */}
               <div className="p-4 rounded-2xl bg-slate-950/70 border border-slate-800 flex items-center justify-between gap-3 text-xs shadow-sm">
                 <div className="flex items-center gap-2.5">
@@ -1311,11 +1436,14 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
                           <div className="space-y-1.5">
                             <div className="flex items-center justify-between">
                               <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase bg-emerald-500 text-slate-950 flex items-center gap-1">
-                                <Download className="w-3 h-3" /> PORT PC NATIVO (DOWNLOAD DIRETO)
+                                <Download className="w-3 h-3" />{' '}
+                                {game.sourceOrigin === 'RepackLab' || game.id.startsWith('repacklab-')
+                                  ? 'PRÉ-INSTALADO DIRETO (REPACKLAB)'
+                                  : 'PORT PC NATIVO (DOWNLOAD DIRETO)'}
                               </span>
                               <span className="text-xs text-emerald-400 font-bold flex items-center gap-1.5">
                                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                                <span>{link.hostName || 'BrotherGame.org'}</span>
+                                <span>{link.hostName || 'Download Direto'}</span>
                               </span>
                             </div>
 
@@ -1718,6 +1846,8 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
                   Ver Como Instalar & Dicas
                 </button>
               </div>
+                </>
+              )}
 
             </div>
           )}
@@ -1811,7 +1941,13 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
                 </span>
               </div>
 
-              {displayScreenshots.length === 0 ? (
+              {!canAccessAdult ? (
+                <div className="p-8 text-center rounded-2xl bg-slate-950/60 border border-rose-500/40 text-slate-300 text-xs space-y-2">
+                  <Lock className="w-6 h-6 text-rose-400 mx-auto" />
+                  <p className="font-bold text-white">Capturas ocultas para proteção +18</p>
+                  <p className="text-slate-400">Entre com uma conta verificada para maiores de 18 anos na aba Downloads para desbloquear.</p>
+                </div>
+              ) : displayScreenshots.length === 0 ? (
                 <div className="p-8 text-center rounded-2xl bg-slate-950/40 border border-slate-800 text-slate-400 text-xs">
                   Nenhuma captura de tela cadastrada para este jogo.
                 </div>
@@ -1820,17 +1956,21 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
                   {displayScreenshots.map((shot, idx) => (
                     <div 
                       key={idx} 
-                      onClick={() => setLightboxImage(shot)}
+                      onClick={() => !shouldBlurDetailMedia && setLightboxImage(shot)}
                       className="rounded-2xl overflow-hidden border border-slate-800 group aspect-video bg-slate-950 cursor-pointer relative hover:border-cyan-400/60 transition-all shadow-md hover:shadow-cyan-500/10"
                     >
                       <img 
                         src={shot} 
                         alt={`${game.title} imagem oficial ${idx + 1}`} 
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        className={`w-full h-full object-cover transition-transform duration-300 ${
+                          shouldBlurDetailMedia ? 'blur-2xl brightness-[0.3] scale-110' : 'group-hover:scale-105'
+                        }`}
                         onError={(e) => handleImageError(e, game)}
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end p-2.5">
-                        <span className="text-[11px] font-bold text-cyan-300">🔍 Ver Imagem {idx + 1}</span>
+                        <span className="text-[11px] font-bold text-cyan-300">
+                          {shouldBlurDetailMedia ? '🫣 Modo Discreto Ativo' : `🔍 Ver Imagem ${idx + 1}`}
+                        </span>
                       </div>
                     </div>
                   ))}

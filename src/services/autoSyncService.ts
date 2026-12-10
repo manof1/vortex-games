@@ -182,11 +182,13 @@ export function checkForNewFitGirlReleases(existingGames: Game[]): Game[] {
 /**
  * Drop-in GitHub Actions Cron Workflow YAML (Runs automatically every hour)
  */
-export const GITHUB_ACTIONS_WORKFLOW_YAML = `name: VortexGames Daily Auto-Sync & Backfill (FitGirl + DODI + Brother Game + 4FNet + IGG-Games + Repack-Igruha + dos.games)
+export const GITHUB_ACTIONS_WORKFLOW_YAML = `name: VortexGames Daily Auto-Sync (16 Plataformas & Tipos - PC, Switch, PS1/PS2/PS3, +18, MS-DOS)
 
 on:
   schedule:
-    # Executa todos os dias à meia-noite UTC (todos os novos + 10 antigos/dia até 31/12/2026; depois só novos)
+    # Diariamente à 00:00 UTC: TODOS os novos sempre + 10 antigos/dia PARA CADA plataforma e tipo até 31/12/2026
+    # Categorias: FitGirl PC & Switch, DODI, Brother Game Ports & Repacks, 4FNet, IGG-Games,
+    #             Repack-Igruha (Repack, Portable, GOG), RepackLab (Normal, +18), PlayStation (PS1, PS2, PS3), dos.games MS-DOS
     - cron: '0 0 * * *'
   workflow_dispatch: # Permite disparar manualmente pelo painel do GitHub
 
@@ -205,7 +207,7 @@ jobs:
       - name: Instalar Dependências de Sincronização
         run: npm install @supabase/supabase-js
 
-      - name: Executar Regra Diária (Novos + 10 Antigos até 31/12/2026; depois só Novos)
+      - name: Executar Regra Diária por Plataforma e Tipo (10 Antigos/Dia até 31/12/2026 + Todos os Novos)
         env:
           SUPABASE_URL: \${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: \${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}

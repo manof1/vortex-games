@@ -553,6 +553,8 @@ function parseFourFNetPost(post: any) {
 interface SiteSyncStats {
   site: string;
   repacker: string;
+  platform?: string;
+  typeLabel?: string;
   newAdded: number;
   oldAdded: number;
   totalInDb: number;
@@ -563,10 +565,13 @@ interface SiteSyncStats {
 
 async function syncSiteNewPlusDailyBackfill(params: {
   supabase: any;
-  siteKey: 'fitgirl' | 'dodi' | '4fnet';
+  siteKey: string;
   repackerName: string;
+  platformLabel?: string;
+  typeLabel?: string;
   slugSuffix: string;
   apiBase: string;
+  extraQuery?: string;
   useEmbed: boolean;
   parser: (post: any) => any | null;
   existingIds: Set<string>;
@@ -579,8 +584,11 @@ async function syncSiteNewPlusDailyBackfill(params: {
     supabase,
     siteKey,
     repackerName,
+    platformLabel = 'PC',
+    typeLabel = 'Repacks PC',
     slugSuffix,
     apiBase,
+    extraQuery = '',
     useEmbed,
     parser,
     existingIds,
@@ -597,10 +605,11 @@ async function syncSiteNewPlusDailyBackfill(params: {
   let totalAvailable = 0;
   let archiveCompleted = false;
 
-  // 1. TODOS OS JOGOS NOVOS (página 1+, até encontrar algum jogo já existente no catálogo)
+  // 1. TODOS OS JOGOS NOVOS (varre páginas iniciais até encontrar algum jogo já indexado no catálogo)
+  const coldStartCutoffMs = Date.now() - 14 * 24 * 60 * 60 * 1000;
   try {
-    for (let page = 1; page <= 3; page++) {
-      const url = `${apiBase}?per_page=20&page=${page}${embedParam}`;
+    for (let page = 1; page <= 10; page++) {
+      const url = `${apiBase}?per_page=25&page=${page}${extraQuery}${embedParam}`;
       const res = await fetchJsonSafe(url);
       if (!res.ok) break;
       if (page === 1) totalAvailable = Number(res.headers.get('x-wp-total') || 0);
@@ -609,6 +618,13 @@ async function syncSiteNewPlusDailyBackfill(params: {
 
       let hitExisting = false;
       for (const post of posts) {
+        if (initialCountInDb === 0) {
+          const postMs = new Date(toUtcIso(post)).getTime();
+          if (!Number.isNaN(postMs) && postMs < coldStartCutoffMs) {
+            hitExisting = true;
+            break;
+          }
+        }
         const parsed = parser(post);
         if (!parsed) continue;
         if (existingIds.has(parsed.id)) {
@@ -621,20 +637,20 @@ async function syncSiteNewPlusDailyBackfill(params: {
         newAdded++;
       }
 
-      if (hitExisting || posts.length < 20) break;
+      if (hitExisting || posts.length < 25) break;
     }
   } catch (err) {
     console.error(`[${siteKey}] Erro ao buscar lançamentos novos:`, err);
   }
 
-  // 2. BACKFILL GRADUAL DOS ANTIGOS (10 jogos antigos por dia até zerar todo o histórico)
+  // 2. BACKFILL GRADUAL DOS ANTIGOS (10 jogos antigos por dia para esta plataforma/tipo até 31/12/2026)
   if (oldLimit > 0) {
     try {
       let currentCursor = oldestCursorIso ? toWpIsoNoMs(oldestCursorIso) : null;
 
-      for (let page = 1; page <= 5 && oldAdded < oldLimit; page++) {
+      for (let page = 1; page <= 6 && oldAdded < oldLimit; page++) {
         const beforeQuery = currentCursor ? `&before=${encodeURIComponent(currentCursor)}` : '';
-        const url = `${apiBase}?per_page=25${beforeQuery}${embedParam}`;
+        const url = `${apiBase}?per_page=25${extraQuery}${beforeQuery}${embedParam}`;
         const res = await fetchJsonSafe(url);
         if (!res.ok) {
           if (res.status === 400) archiveCompleted = true;
@@ -692,12 +708,28 @@ async function syncSiteNewPlusDailyBackfill(params: {
   return {
     site: siteKey,
     repacker: repackerName,
+    platform: platformLabel,
+    typeLabel,
     newAdded,
     oldAdded,
     totalInDb: initialCountInDb + newAdded + oldAdded,
     totalAvailable,
     archiveCompleted,
     oldestCursorUsed: oldestCursorIso
+  };
+}
+
+function parseFitGirlSwitchPost(post: any) {
+  const base = parseFitGirlPost(post);
+  if (!base) return null;
+  const cleanIdSlug = String(base.id || '').replace(/^fg-/, '');
+  return {
+    ...base,
+    id: `fg-switch-${cleanIdSlug}`.slice(0, 52),
+    platform: 'Nintendo Switch',
+    categories: ['Nintendo Switch', 'Nintendo', 'Switch', 'FitGirl', 'Repacks', 'Lançamentos'],
+    tags: ['Nintendo Switch', 'FitGirl Repack', 'Emulador Switch', 'Torrent'],
+    version: `${String(base.version || 'Completa')} [Switch Emulated]`.slice(0, 80)
   };
 }
 
@@ -836,13 +868,14 @@ function buildBrotherGameRow(params: {
   postUrl: string;
   extractedLinks: any[];
   createdAt: string;
+  forcePort?: boolean;
 }) {
-  const { id, title, slug, rawTitle, description, coverUrl, postUrl, extractedLinks, createdAt } = params;
+  const { id, title, slug, rawTitle, description, coverUrl, postUrl, extractedLinks, createdAt, forcePort } = params;
   const pubDate = new Date(createdAt);
   const lowRaw = rawTitle.toLowerCase();
   const lowDesc = description.toLowerCase();
   const isDublado = lowRaw.includes('pt.br') || lowRaw.includes('pt-br') || lowDesc.includes('português');
-  const isPortNativo = lowRaw.includes('port') || lowDesc.includes('port nativo');
+  const isPortNativo = forcePort !== undefined ? forcePort : (lowRaw.includes('port') || lowDesc.includes('port nativo'));
   const repackSize = isPortNativo ? '3.5 GB' : '18.0 GB';
 
   const downloadLinks = [
@@ -868,7 +901,9 @@ function buildBrotherGameRow(params: {
     short_description: (description || `Port nativo de PC para ${title} com suporte e otimizações.`).slice(0, 180) + (description.length > 180 ? '...' : ''),
     description: description || `Lançamento oficial Brother Game para ${title}.`,
     genres: mapGenres(`${rawTitle} ${description}`),
-    categories: ['BrotherGame', 'Lançamentos', 'Repacks'],
+    categories: isPortNativo
+      ? ['BrotherGame', 'Ports Nativos', 'Lançamentos']
+      : ['BrotherGame', 'Lançamentos', 'Repacks'],
     release_year: pubDate.getFullYear() || 2026,
     release_date: pubDate.toLocaleDateString('pt-BR'),
     developer: 'Brother Game Community',
@@ -901,7 +936,9 @@ function buildBrotherGameRow(params: {
     screenshots: [coverUrl],
     rating: 0,
     total_votes: 0,
-    tags: ['Brother Game', 'Port Nativo PC', 'Tradução PT-BR'],
+    tags: isPortNativo
+      ? ['Brother Game', 'Port Nativo PC', 'Tradução PT-BR']
+      : ['Brother Game', 'Repack PC', 'Tradução PT-BR'],
     downloads_count: 0,
     views_count: 0,
     has_pt_br_audio: isDublado,
@@ -915,23 +952,26 @@ function buildBrotherGameRow(params: {
 
 async function syncBrotherGameNewPlusDailyBackfill(params: {
   supabase: any;
+  modeType: 'ports' | 'repacks';
   existingIds: Set<string>;
   existingSlugs: Set<string>;
   oldestCursorIso: string | null;
   initialCountInDb: number;
   oldLimit: number;
 }): Promise<SiteSyncStats> {
-  const { supabase, existingIds, existingSlugs, oldestCursorIso, initialCountInDb, oldLimit } = params;
+  const { supabase, modeType, existingIds, existingSlugs, oldestCursorIso, initialCountInDb, oldLimit } = params;
+  const wantPort = modeType === 'ports';
   const rowsToInsert: any[] = [];
   let newAdded = 0;
   let oldAdded = 0;
   let totalAvailable = 0;
   let archiveCompleted = false;
 
-  // 1. TODOS OS JOGOS NOVOS via RSS (blog-feed.xml)
+  // 1. TODOS OS JOGOS NOVOS DO TIPO VIA RSS (blog-feed.xml)
   try {
     const bgRes = await fetch('https://www.brothergame.org/blog-feed.xml', {
-      headers: { 'User-Agent': BOT_UA }
+      headers: { 'User-Agent': BOT_UA },
+      signal: AbortSignal.timeout(10000)
     });
     if (bgRes.ok) {
       const bgXml = await bgRes.text();
@@ -943,20 +983,25 @@ async function syncBrotherGameNewPlusDailyBackfill(params: {
         const link = decodeHtml(itemXml.match(/<link>([\s\S]*?)<\/link>/)?.[1] || 'https://www.brothergame.org');
         if (isNonGameBrotherPost(link)) continue;
 
+        const description = decodeHtml(itemXml.match(/<description>([\s\S]*?)<\/description>/)?.[1] || '').replace(/<[^>]+>/g, ' ').trim();
+        const isPortNativo =
+          rawTitle.toLowerCase().includes('port') ||
+          link.toLowerCase().includes('port') ||
+          description.toLowerCase().includes('port nativo');
+        if (isPortNativo !== wantPort) continue;
+
         const cleanTitle = cleanBrotherGameTitle(rawTitle);
         const slugBase = makeSlug(cleanTitle);
         const id = `bg-${slugBase.slice(0, 45)}`;
         if (existingIds.has(id)) continue;
 
         const pubDate = new Date(itemXml.match(/<pubDate>([\s\S]*?)<\/pubDate>/)?.[1] || Date.now());
-        const description = decodeHtml(itemXml.match(/<description>([\s\S]*?)<\/description>/)?.[1] || '').replace(/<[^>]+>/g, ' ').trim();
         const coverUrl = itemXml.match(/<enclosure\s+[^>]*url="([^"]+)"/i)?.[1] || 'https://images.unsplash.com/photo-1550745165-9bc0b252726f?auto=format&fit=crop&w=800&q=80';
-        const isPortNativo = rawTitle.toLowerCase().includes('port') || description.toLowerCase().includes('port nativo');
         const repackSize = isPortNativo ? '3.5 GB' : '18.0 GB';
 
         let extractedLinks: any[] = [];
         try {
-          const postRes = await fetch(link, { headers: { 'User-Agent': BOT_UA } });
+          const postRes = await fetch(link, { headers: { 'User-Agent': BOT_UA }, signal: AbortSignal.timeout(8000) });
           if (postRes.ok) {
             const html = await postRes.text();
             extractedLinks = extractBrotherGameLinksFromHtml(html, repackSize, slugBase);
@@ -975,21 +1020,23 @@ async function syncBrotherGameNewPlusDailyBackfill(params: {
             coverUrl,
             postUrl: link,
             extractedLinks,
-            createdAt: Number.isNaN(pubDate.getTime()) ? new Date().toISOString() : pubDate.toISOString()
+            createdAt: Number.isNaN(pubDate.getTime()) ? new Date().toISOString() : pubDate.toISOString(),
+            forcePort: wantPort
           })
         );
         newAdded++;
       }
     }
   } catch (err) {
-    console.error('[brothergame] Erro ao buscar novos do RSS:', err);
+    console.error(`[brothergame_${modeType}] Erro ao buscar novos do RSS:`, err);
   }
 
-  // 2. BACKFILL GRADUAL DOS ANTIGOS via Sitemap Oficial (blog-posts-sitemap.xml -> 10 antigos/dia)
+  // 2. BACKFILL GRADUAL DOS ANTIGOS VIA SITEMAP FILTRADO POR TIPO (10 antigos/dia até 31/12/2026)
   if (oldLimit > 0) {
     try {
       const smRes = await fetch('https://www.brothergame.org/blog-posts-sitemap.xml', {
-        headers: { 'User-Agent': BOT_UA }
+        headers: { 'User-Agent': BOT_UA },
+        signal: AbortSignal.timeout(12000)
       });
       if (smRes.ok) {
         const smXml = await smRes.text();
@@ -999,7 +1046,11 @@ async function syncBrotherGameNewPlusDailyBackfill(params: {
             lastmod: m[1].match(/<lastmod>(.*?)<\/lastmod>/)?.[1] || '',
             img: m[1].match(/<image:loc>(.*?)<\/image:loc>/)?.[1] || ''
           }))
-          .filter(e => e.loc && e.lastmod && !isNonGameBrotherPost(e.loc));
+          .filter(e => {
+            if (!e.loc || !e.lastmod || isNonGameBrotherPost(e.loc)) return false;
+            const looksPort = /port/i.test(e.loc);
+            return wantPort ? looksPort : !looksPort;
+          });
 
         totalAvailable = entries.length;
         entries.sort((a, b) => b.lastmod.localeCompare(a.lastmod) || a.loc.localeCompare(b.loc));
@@ -1010,13 +1061,16 @@ async function syncBrotherGameNewPlusDailyBackfill(params: {
         if (candidates.length === 0) {
           archiveCompleted = true;
         } else {
-          const batchSize = Math.min(12, oldLimit + 2);
-          for (let offset = 0; offset < candidates.length && offset < 36 && oldAdded < oldLimit; offset += batchSize) {
+          const batchSize = Math.min(8, oldLimit + 2);
+          for (let offset = 0; offset < candidates.length && offset < 32 && oldAdded < oldLimit; offset += batchSize) {
             const batch = candidates.slice(offset, offset + batchSize);
             const parsedBatch = await Promise.all(
               batch.map(async entry => {
                 try {
-                  const pRes = await fetch(entry.loc, { headers: { 'User-Agent': BOT_UA } });
+                  const pRes = await fetch(entry.loc, {
+                    headers: { 'User-Agent': BOT_UA },
+                    signal: AbortSignal.timeout(8000)
+                  });
                   if (!pRes.ok) return null;
                   const html = await pRes.text();
                   const ogTitle = decodeHtml(
@@ -1031,7 +1085,7 @@ async function syncBrotherGameNewPlusDailyBackfill(params: {
                   const id = `bg-${slugBase.slice(0, 45)}`;
                   if (existingIds.has(id)) return null;
 
-                  const isPortNativo = ogTitle.toLowerCase().includes('port');
+                  const isPortNativo = wantPort || ogTitle.toLowerCase().includes('port');
                   const repackSize = isPortNativo ? '3.5 GB' : '18.0 GB';
                   const extractedLinks = extractBrotherGameLinksFromHtml(html, repackSize, slugBase);
                   if (extractedLinks.length === 0) return null;
@@ -1045,7 +1099,6 @@ async function syncBrotherGameNewPlusDailyBackfill(params: {
                     'https://images.unsplash.com/photo-1550745165-9bc0b252726f?auto=format&fit=crop&w=800&q=80';
                   const pubMeta = html.match(/article:published_time"\s+content="([^"]*)"/i)?.[1] || '';
 
-                  // Mantém cursor consistente com entry.lastmod para nunca pular datas do sitemap
                   let createdAt = `${entry.lastmod}T12:00:00.000Z`;
                   if (pubMeta && pubMeta.slice(0, 10) === entry.lastmod) {
                     const parsedPub = new Date(pubMeta);
@@ -1084,7 +1137,8 @@ async function syncBrotherGameNewPlusDailyBackfill(params: {
                   coverUrl: item.coverUrl,
                   postUrl: item.postUrl,
                   extractedLinks: item.extractedLinks,
-                  createdAt: item.createdAt
+                  createdAt: item.createdAt,
+                  forcePort: wantPort
                 })
               );
               oldAdded++;
@@ -1093,7 +1147,7 @@ async function syncBrotherGameNewPlusDailyBackfill(params: {
         }
       }
     } catch (err) {
-      console.error('[brothergame] Erro no backfill do sitemap:', err);
+      console.error(`[brothergame_${modeType}] Erro no backfill do sitemap:`, err);
     }
   }
 
@@ -1107,8 +1161,10 @@ async function syncBrotherGameNewPlusDailyBackfill(params: {
   }
 
   return {
-    site: 'brothergame',
+    site: `brothergame_${modeType}`,
     repacker: 'Brother Game',
+    platform: 'PC',
+    typeLabel: wantPort ? 'Ports Nativos PC' : 'Repacks & Traduções',
     newAdded,
     oldAdded,
     totalInDb: initialCountInDb + newAdded + oldAdded,
@@ -2141,7 +2197,6 @@ async function syncDosGamesNewPlusDailyBackfill(params: {
       totalAvailable = Math.max(totalAvailable, (maxPage - 1) * 60 + 40);
 
       for (const card of parsed.cards) {
-        if (newAdded >= 20) break;
         const gameId = `dos-${card.rawSlug.slice(0, 48)}`;
         if (existingIds.has(gameId)) continue;
 
@@ -2157,7 +2212,7 @@ async function syncDosGamesNewPlusDailyBackfill(params: {
         });
         rowsToInsert.push(row);
         newAdded++;
-        await new Promise(r => setTimeout(r, 150));
+        await new Promise(r => setTimeout(r, 120));
       }
     }
   } catch (err: any) {
@@ -2413,10 +2468,11 @@ function parseIgruhaCatalogHtml(html: string) {
 async function fetchAndHydrateIgruhaPostRow(params: {
   enUrl: string;
   createdAtIso?: string;
+  typeHint?: 'repack' | 'portable' | 'gog';
   existingIds: Set<string>;
   existingSlugs: Set<string>;
 }) {
-  const { enUrl, createdAtIso, existingIds, existingSlugs } = params;
+  const { enUrl, createdAtIso, typeHint, existingIds, existingSlugs } = params;
   const idMatch = enUrl.match(/\/en\/(\d+)-([a-z0-9-]+)\.html$/i);
   if (!idMatch) return null;
   const postId = idMatch[1];
@@ -2479,7 +2535,28 @@ async function fetchAndHydrateIgruhaPostRow(params: {
   const razmerRaw = decodeHtml(html.match(/<div class="razmerep">([\s\S]*?)<\/div>/i)?.[1] || '');
   const pageSizeMatch = razmerRaw.match(/Size:\s*([0-9.,]+\s*(?:GB|MB))/i);
   const sizeLabel = pageSizeMatch?.[1]?.toUpperCase() || magnetInfo.torrentSize;
-  const repackMode = razmerRaw.includes('|') ? razmerRaw.split('|').slice(1).join('•').trim() : 'Repack / Portable';
+
+  const inferredType: 'repack' | 'portable' | 'gog' =
+    typeHint ||
+    (/\/gog\/|\bgog\b/i.test(`${speedbarBlock} ${razmerRaw}`)
+      ? 'gog'
+      : /\/bez-ustanovki\/|\bportable\b/i.test(`${speedbarBlock} ${razmerRaw}`)
+      ? 'portable'
+      : 'repack');
+
+  const typeLabelMap = {
+    repack: 'Repack Igruha [PC]',
+    portable: 'Portable [PC]',
+    gog: 'GOG DRM-Free [PC]'
+  };
+  const typeCategoryMap = {
+    repack: ['RepackIgruha', 'Repacks', 'Lançamentos'],
+    portable: ['RepackIgruha', 'Portable', 'Lançamentos'],
+    gog: ['RepackIgruha', 'GOG', 'Lançamentos']
+  };
+  const repackMode = razmerRaw.includes('|')
+    ? `${typeLabelMap[inferredType]} • ${razmerRaw.split('|').slice(1).join(' ').trim()}`
+    : typeLabelMap[inferredType];
 
   const sysOs = decodeHtml(html.match(/OS:\s*([^<\n]+)/i)?.[1] || 'Windows 10/11 (64-bit)');
   const sysCpu = decodeHtml(html.match(/Processor:\s*([^<\n]+)/i)?.[1] || 'Intel Core i5 / AMD Ryzen 5');
@@ -2498,7 +2575,7 @@ async function fetchAndHydrateIgruhaPostRow(params: {
   const description =
     metaDesc ||
     cleanFullText.slice(0, 420) ||
-    `${title} — versão completa para PC disponível via Repack-Igruha com link Magnet e arquivo .torrent direto.`;
+    `${title} — versão ${typeLabelMap[inferredType]} para PC disponível via Repack-Igruha com link Magnet e arquivo .torrent direto.`;
 
   return {
     id: gameId,
@@ -2509,24 +2586,24 @@ async function fetchAndHydrateIgruhaPostRow(params: {
     short_description: description.slice(0, 180) + (description.length > 180 ? '...' : ''),
     description,
     genres,
-    categories: ['RepackIgruha', 'Lançamentos'],
+    categories: typeCategoryMap[inferredType],
     release_year: releaseYear,
     release_date: releaseStr || String(releaseYear),
     developer,
     publisher,
     repacker: 'Repack-Igruha',
-    version: repackMode.slice(0, 48) || 'Completa [PC]',
+    version: repackMode.slice(0, 60),
     repack_size: sizeLabel,
     original_size: magnetInfo.torrentSize !== 'N/A' ? magnetInfo.torrentSize : sizeLabel,
-    crack_status: 'Crackeado / DRM-Free',
-    crack_group: 'Repack-Igruha',
+    crack_status: inferredType === 'gog' ? 'DRM-Free (GOG)' : 'Crackeado / DRM-Free',
+    crack_group: inferredType === 'gog' ? 'GOG' : 'Repack-Igruha',
     download_links: [
       {
         id: `dl-igruha-magnet-${postId}`,
         type: 'magnet',
         format: 'torrent',
         platform: 'PC',
-        label: `Magnet Link Direto (${repackMode || 'Repack-Igruha'})`,
+        label: `Magnet Link Direto (${typeLabelMap[inferredType]})`,
         url: magnetInfo.magnetUrl,
         size: sizeLabel,
         hostName: 'Magnet Torrent',
@@ -2538,7 +2615,7 @@ async function fetchAndHydrateIgruhaPostRow(params: {
         type: 'torrent',
         format: 'torrent',
         platform: 'PC',
-        label: 'Baixar Arquivo .torrent Direto (Repack-Igruha)',
+        label: `Baixar Arquivo .torrent Direto (${typeLabelMap[inferredType]})`,
         url: torrentFileUrl,
         size: sizeLabel,
         hostName: 'repack-igruha.net'
@@ -2565,7 +2642,7 @@ async function fetchAndHydrateIgruhaPostRow(params: {
     screenshots: shots.length > 0 ? shots : [coverUrl],
     rating: 0,
     total_votes: 0,
-    tags: ['Repack-Igruha', 'Torrent PC', 'Magnet', ...genres.slice(0, 2)],
+    tags: ['Repack-Igruha', inferredType.toUpperCase(), 'Torrent PC', 'Magnet', ...genres.slice(0, 2)],
     downloads_count: 0,
     views_count: 0,
     has_pt_br_audio: false,
@@ -2578,66 +2655,76 @@ async function fetchAndHydrateIgruhaPostRow(params: {
   };
 }
 
-async function syncRepackIgruhaNewPlusDailyBackfill(params: {
+async function syncRepackIgruhaTypeNewPlusBackfill(params: {
   supabase: any;
+  typeKey: 'repack' | 'portable' | 'gog';
   existingIds: Set<string>;
   existingSlugs: Set<string>;
   initialCountInDb: number;
   oldLimit: number;
-}) {
-  const { supabase, existingIds, existingSlugs, initialCountInDb, oldLimit } = params;
+}): Promise<SiteSyncStats> {
+  const { supabase, typeKey, existingIds, existingSlugs, initialCountInDb, oldLimit } = params;
+  const pathMap = {
+    repack: { baseUrl: 'https://repack-igruha.net/en/repack-ot-igruha/', label: 'Repacks Igruha', estTotal: 860 },
+    portable: { baseUrl: 'https://repack-igruha.net/en/bez-ustanovki/', label: 'Portable (Sem Instalar)', estTotal: 4850 },
+    gog: { baseUrl: 'https://repack-igruha.net/en/gog/', label: 'GOG DRM-Free', estTotal: 740 }
+  };
+  const cfg = pathMap[typeKey];
   const rowsToInsert: any[] = [];
   let newAdded = 0;
   let oldAdded = 0;
-  let totalAvailable = 8400;
+  let totalAvailable = cfg.estTotal;
 
-  // 1. TODOS OS LANÇAMENTOS NOVOS VIA RSS OFICIAL (https://repack-igruha.net/rss.xml)
+  // 1. TODOS OS NOVOS DESTA SEÇÃO (Página 1 de novidades da categoria)
   try {
-    const rssRes = await fetch('https://repack-igruha.net/rss.xml', {
-      headers: { 'User-Agent': BOT_UA },
+    const p1Res = await fetch(cfg.baseUrl, {
+      headers: { 'User-Agent': BOT_UA, 'Accept-Language': 'en-US,en;q=0.9' },
       signal: AbortSignal.timeout(9000)
     });
-    if (rssRes.ok) {
-      const xml = await rssRes.text();
-      const items = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)];
-      for (const it of items) {
-        if (newAdded >= 18) break;
-        const block = it[1] || '';
-        const rawLink = decodeHtml(block.match(/<link>([\s\S]*?)<\/link>/i)?.[1] || '');
-        const enUrl = normalizeIgruhaEnUrl(rawLink);
-        if (!enUrl || isAdultIgruhaContent(block)) continue;
-        const idMatch = enUrl.match(/\/en\/(\d+)-/i);
-        if (!idMatch?.[1] || existingIds.has(`igruha-${idMatch[1]}`)) continue;
-
-        const pubDateRaw = decodeHtml(block.match(/<pubDate>([\s\S]*?)<\/pubDate>/i)?.[1] || '');
-        const pubMs = pubDateRaw ? Date.parse(pubDateRaw) : Date.now();
-        const createdIso = Number.isNaN(pubMs) ? new Date().toISOString() : new Date(pubMs).toISOString();
-
-        const row = await fetchAndHydrateIgruhaPostRow({
-          enUrl,
-          createdAtIso: createdIso,
-          existingIds,
-          existingSlugs
-        });
-        if (row) {
-          rowsToInsert.push(row);
-          newAdded++;
+    if (p1Res.ok) {
+      const html = await p1Res.text();
+      const { cards, totalPages } = parseIgruhaCatalogHtml(html);
+      totalAvailable = Math.max(totalAvailable, totalPages * 24);
+      const unseenTop: Array<{ postId: string; url: string }> = [];
+      for (const card of cards) {
+        if (existingIds.has(`igruha-${card.postId}`)) break;
+        unseenTop.push(card);
+      }
+      // Apenas na primeira população não tratamos toda a página 1 como lançamento novo se já estamos limitando backfill inicial
+      const effectiveTop = initialCountInDb > 0 ? unseenTop : unseenTop.slice(0, 6);
+      for (let i = 0; i < effectiveTop.length; i += 4) {
+        const batch = effectiveTop.slice(i, i + 4);
+        const rows = await Promise.all(
+          batch.map(card =>
+            fetchAndHydrateIgruhaPostRow({
+              enUrl: card.url,
+              createdAtIso: new Date().toISOString(),
+              typeHint: typeKey,
+              existingIds,
+              existingSlugs
+            }).catch(() => null)
+          )
+        );
+        for (const r of rows) {
+          if (r) {
+            rowsToInsert.push(r);
+            newAdded++;
+          }
         }
-        await new Promise(r => setTimeout(r, 120));
       }
     }
   } catch (err: any) {
-    console.error('[Repack-Igruha] Erro novos RSS:', err?.message);
+    console.error(`[Repack-Igruha:${typeKey}] Erro novos:`, err?.message);
   }
 
-  // 2. BACKFILL DIÁRIO DE ANTIGOS (+oldLimit/dia até 31/12/2026)
+  // 2. BACKFILL DIÁRIO DE ANTIGOS PARA ESTE TIPO (+oldLimit/dia até 31/12/2026)
   if (oldLimit > 0) {
     try {
       const startPage = Math.max(1, 1 + Math.floor(initialCountInDb / 24));
       let checkedDetails = 0;
-      for (let offset = 0; offset < 5 && oldAdded < oldLimit && checkedDetails < 25; offset++) {
+      for (let offset = 0; offset < 5 && oldAdded < oldLimit && checkedDetails < 28; offset++) {
         const page = startPage + offset;
-        const pageUrl = page === 1 ? 'https://repack-igruha.net/en/' : `https://repack-igruha.net/en/page/${page}/`;
+        const pageUrl = page === 1 ? cfg.baseUrl : `${cfg.baseUrl}page/${page}/`;
         const res = await fetch(pageUrl, {
           headers: { 'User-Agent': BOT_UA, 'Accept-Language': 'en-US,en;q=0.9' },
           signal: AbortSignal.timeout(9000)
@@ -2648,25 +2735,30 @@ async function syncRepackIgruhaNewPlusDailyBackfill(params: {
         totalAvailable = Math.max(totalAvailable, totalPages * 24);
         if (cards.length === 0) break;
 
-        for (const card of cards) {
-          if (oldAdded >= oldLimit || checkedDetails >= 25) break;
-          if (existingIds.has(`igruha-${card.postId}`)) continue;
-          checkedDetails++;
-          const row = await fetchAndHydrateIgruhaPostRow({
-            enUrl: card.url,
-            createdAtIso: new Date(Date.now() - (page * 24 + checkedDetails) * 3600 * 1000).toISOString(),
-            existingIds,
-            existingSlugs
-          });
-          if (row) {
-            rowsToInsert.push(row);
+        const candidates = cards.filter(c => !existingIds.has(`igruha-${c.postId}`));
+        for (let i = 0; i < candidates.length && oldAdded < oldLimit && checkedDetails < 28; i += 4) {
+          const batch = candidates.slice(i, i + 4);
+          checkedDetails += batch.length;
+          const rows = await Promise.all(
+            batch.map((card, idx) =>
+              fetchAndHydrateIgruhaPostRow({
+                enUrl: card.url,
+                createdAtIso: new Date(Date.now() - (page * 24 + i + idx + 1) * 3600 * 1000).toISOString(),
+                typeHint: typeKey,
+                existingIds,
+                existingSlugs
+              }).catch(() => null)
+            )
+          );
+          for (const r of rows) {
+            if (!r || oldAdded >= oldLimit) continue;
+            rowsToInsert.push(r);
             oldAdded++;
           }
-          await new Promise(r => setTimeout(r, 120));
         }
       }
     } catch (err: any) {
-      console.error('[Repack-Igruha] Erro backfill:', err?.message);
+      console.error(`[Repack-Igruha:${typeKey}] Erro backfill:`, err?.message);
     }
   }
 
@@ -2676,11 +2768,9 @@ async function syncRepackIgruhaNewPlusDailyBackfill(params: {
     if (!error) {
       savedCount = rowsToInsert.length;
     } else {
-      console.error('[Repack-Igruha] Erro lote Supabase:', error.message);
       for (const row of rowsToInsert) {
         const { error: rowErr } = await supabase.from('games').upsert(row, { onConflict: 'id' });
         if (!rowErr) savedCount++;
-        else console.error('[Repack-Igruha] Erro linha:', row.id, rowErr.message);
       }
     }
   }
@@ -2691,8 +2781,591 @@ async function syncRepackIgruhaNewPlusDailyBackfill(params: {
 
   const totalNow = initialCountInDb + newAdded + oldAdded;
   return {
-    site: 'repack-igruha',
+    site: `igruha_${typeKey}`,
     repacker: 'Repack-Igruha',
+    platform: 'PC',
+    typeLabel: cfg.label,
+    newAdded,
+    oldAdded,
+    totalInDb: totalNow,
+    totalAvailable,
+    archiveCompleted: totalNow >= totalAvailable,
+    oldestCursorUsed: null
+  };
+}
+
+async function hydrateRepackLabPostForCron(wpPost: any, existingSlugs: Set<string>) {
+  const postId = Number(wpPost?.id || 0);
+  const postUrl = String(wpPost?.link || '').trim();
+  if (!postId || !postUrl) return null;
+
+  const pageRes = await fetch(postUrl, {
+    headers: { 'User-Agent': BOT_UA },
+    signal: AbortSignal.timeout(10000)
+  }).catch(() => null);
+  const fullHtml = pageRes && pageRes.ok ? await pageRes.text() : '';
+  const contentHtml = String(wpPost?.content?.rendered || fullHtml);
+
+  const cats: number[] = Array.isArray(wpPost?.categories) ? wpPost.categories : [];
+  if (cats.includes(88) || cats.includes(89)) return null;
+  const isAdult =
+    cats.includes(66) ||
+    /\b(?:adult\s+release|nsfw|hentai|porn|18\+)\b/i.test(decodeHtml(wpPost?.title?.rendered || '') + ' ' + decodeHtml(wpPost?.excerpt?.rendered || ''));
+
+  const rawTitle = decodeHtml(wpPost?.title?.rendered || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  const title = rawTitle.replace(/\s+(?:PC\s+)?Free\s+Download$/i, '').trim();
+  if (!title) return null;
+
+  const storageField = contentHtml.match(/<strong>\s*Storage:\s*<\/strong>\s*([^<\n]+)/i)?.[1] || '';
+  const sizeNum =
+    storageField.match(/(\d+(?:[.,]\d+)?\s*(?:GB|MB))/i)?.[1] ||
+    contentHtml.match(/(?:File\s*Size|Size|Storage)\s*:\s*[^<\d]{0,18}(\d+(?:[.,]\d+)?\s*(?:GB|MB))/i)?.[1];
+  const sizeLabel = sizeNum ? sizeNum.replace(',', '.').replace(/\s+/g, ' ').trim().toUpperCase() : '4.0 GB';
+
+  const btnsMatch = fullHtml.match(/<div\s+class="btns">([\s\S]*?)<\/div>/i)?.[1] || '';
+  const seenUrls = new Set<string>();
+  const downloadLinks: any[] = [];
+  for (const m of btnsMatch.matchAll(/<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi)) {
+    const rawUrl = String(m[1] || '').trim();
+    const rawLabel = decodeHtml(m[2] || '').replace(/<[^>]+>/g, ' ').trim();
+    if (!/^https?:\/\//i.test(rawUrl)) continue;
+    if (/discord\.gg|discord\.com|t\.me|x\.com|twitter\.com|reddit\.com/i.test(rawUrl)) continue;
+    if (/apk\s*port|android|macos\s*port/i.test(rawLabel)) continue;
+    if (seenUrls.has(rawUrl)) continue;
+    seenUrls.add(rawUrl);
+
+    const lower = rawUrl.toLowerCase();
+    const hostName = lower.includes('datanodes.to')
+      ? 'DataNodes'
+      : lower.includes('filekeeper.net')
+      ? 'FileKeeper'
+      : lower.includes('gofile.io')
+      ? 'GoFile'
+      : lower.includes('pixeldrain.com')
+      ? 'PixelDrain'
+      : lower.includes('mega.nz')
+      ? 'MEGA'
+      : lower.includes('mediafire.com')
+      ? 'MediaFire'
+      : 'Download Direto';
+
+    const isMirror = downloadLinks.length > 0 || /mirror/i.test(rawLabel);
+    downloadLinks.push({
+      id: `dl-repacklab-${postId}-${downloadLinks.length + 1}`,
+      type: isMirror ? 'mirror' : 'direct',
+      format: 'direct',
+      platform: 'PC',
+      label: isMirror ? `Mirror Direto: ${hostName} (RepackLab Pré-Instalado)` : `Download Direto: ${hostName} (RepackLab Pré-Instalado)`,
+      url: rawUrl,
+      size: sizeLabel,
+      hostName
+    });
+  }
+  if (downloadLinks.length === 0) return null;
+
+  const genreRaw = decodeHtml(contentHtml.match(/<strong>\s*Genre:\s*<\/strong>\s*([^<\n]+)/i)?.[1] || 'Action, Adventure');
+  const developer = decodeHtml(contentHtml.match(/<strong>\s*Developer:\s*<\/strong>\s*([^<\n]+)/i)?.[1] || 'RepackLab Release') || 'RepackLab Release';
+  const publisher = decodeHtml(contentHtml.match(/<strong>\s*Publisher:\s*<\/strong>\s*([^<\n]+)/i)?.[1] || developer) || developer;
+  const releaseYear = Number(contentHtml.match(/<strong>\s*Release Year:\s*<\/strong>\s*(\d{4})/i)?.[1] || String(wpPost.date || '').slice(0, 4)) || new Date().getFullYear();
+
+  const os = decodeHtml(contentHtml.match(/<strong>\s*OS:\s*<\/strong>\s*([^<\n]+)/i)?.[1] || 'Windows 10/11 (64-bit)');
+  const cpu = decodeHtml(contentHtml.match(/<strong>\s*CPU:\s*<\/strong>\s*([^<\n]+)/i)?.[1] || 'Intel Core i5 / AMD Ryzen 5');
+  const ram = decodeHtml(contentHtml.match(/<strong>\s*RAM:\s*<\/strong>\s*([^<\n]+)/i)?.[1] || '8 GB RAM');
+  const gpu = decodeHtml(contentHtml.match(/<strong>\s*GPU:\s*<\/strong>\s*([^<\n]+)/i)?.[1] || 'NVIDIA GTX 1060 / RX 580');
+
+  const featuredCover = wpPost?._embedded?.['wp:featuredmedia']?.[0]?.source_url || '';
+  const bodyShots = [...new Set(
+    [...contentHtml.matchAll(/https:\/\/repacklab\.com\/wp-content\/uploads\/[^"'\s<>]+\.(?:jpg|jpeg|png|webp)/gi)]
+      .map(m => m[0])
+      .filter(u => !/REPACKLAB-BACKGROUND|favicon|banner|70-100/i.test(u))
+  )].slice(0, 4);
+  const coverUrl = featuredCover || bodyShots[0] || '';
+  if (!coverUrl) return null;
+
+  const genres = mapGenres(genreRaw);
+  if (isAdult && !genres.includes('Adulto 18+')) genres.push('Adulto 18+');
+
+  const categories = isAdult ? ['RepackLab', 'Adulto 18+'] : ['RepackLab', 'Lançamentos'];
+  const tags = isAdult
+    ? ['RepackLab', 'Adulto 18+', 'Pré-Instalado', ...genres.slice(0, 2)]
+    : ['RepackLab', 'Pré-Instalado', 'PC Direto', ...genres.slice(0, 2)];
+
+  const baseSlug = makeSlug(String(wpPost.slug || title).replace(/-free-download$/i, ''));
+  const slug = ensureUniqueSlug(`${baseSlug || `repacklab-${postId}`}-repacklab`, 'repacklab', existingSlugs);
+  const createdIso = toUtcIso(wpPost);
+
+  return {
+    id: `repacklab-${postId}`,
+    title: title.slice(0, 100),
+    slug,
+    cover_url: coverUrl,
+    banner_url: bodyShots[0] || coverUrl,
+    short_description: `${title} (${isAdult ? 'Adulto +18' : 'PC Pré-Instalado'}) via RepackLab com links diretos verificados.`,
+    description: `${title} — versão pré-instalada para PC disponível via RepackLab com links diretos verificados.`,
+    genres,
+    categories,
+    release_year: releaseYear,
+    release_date: String(wpPost.date || '').slice(0, 10) || String(releaseYear),
+    developer,
+    publisher,
+    repacker: 'RepackLab',
+    version: isAdult ? 'Pré-Instalado (+18)' : 'Pré-Instalado [PC]',
+    repack_size: sizeLabel,
+    original_size: sizeLabel,
+    crack_status: 'DRM Free',
+    crack_group: 'RepackLab',
+    source_origin: 'RepackLab',
+    has_pkg_format: false,
+    has_pc_torrent: false,
+    has_pt_br_audio: false,
+    has_pt_br_subs: false,
+    download_links: downloadLinks,
+    system_requirements: {
+      minimum: { os, processor: cpu, memory: ram, graphics: gpu, storage: `${sizeLabel} livres`, directx: 'Versão 11 / 12' },
+      recommended: { os: 'Windows 10/11 (64-bit)', processor: cpu, memory: ram, graphics: gpu, storage: `${sizeLabel} em SSD`, directx: 'Versão 12' }
+    },
+    screenshots: bodyShots.length > 0 ? bodyShots : [coverUrl],
+    tags,
+    rating: 0,
+    total_votes: 0,
+    downloads_count: 0,
+    views_count: 0,
+    is_featured: false,
+    is_trending: false,
+    platform: 'PC',
+    created_at: createdIso
+  };
+}
+
+async function syncRepackLabTypeNewPlusDailyBackfill(opts: {
+  supabase: any;
+  modeType: 'normal' | 'adult';
+  existingIds: Set<string>;
+  existingSlugs: Set<string>;
+  oldestCursorIso: string | null;
+  initialCountInDb: number;
+  oldLimit: number;
+}): Promise<SiteSyncStats> {
+  const { supabase, modeType, existingIds, existingSlugs, oldestCursorIso, initialCountInDb, oldLimit } = opts;
+  const isAdultMode = modeType === 'adult';
+  const catQuery = isAdultMode ? 'categories=66' : 'categories_exclude=66,88,89';
+  const rowsToInsert: any[] = [];
+  let newAdded = 0;
+  let oldAdded = 0;
+  let totalAvailable = isAdultMode ? 8358 : 13715;
+  let archiveCompleted = false;
+
+  // 1. TODOS OS LANÇAMENTOS NOVOS DESTE TIPO (página 1..5 até encontrar existente)
+  try {
+    for (let page = 1; page <= 5; page++) {
+      const recentRes = await fetchJsonSafe(
+        `https://repacklab.com/wp-json/wp/v2/posts?per_page=20&page=${page}&${catQuery}&_embed=1`
+      );
+      if (!recentRes.ok || !Array.isArray(recentRes.data) || recentRes.data.length === 0) break;
+      if (page === 1) {
+        const wpTotal = Number(recentRes.headers.get('x-wp-total') || 0);
+        if (wpTotal > 0) totalAvailable = wpTotal;
+      }
+
+      let hitExisting = false;
+      const toHydrate: any[] = [];
+      for (const post of recentRes.data) {
+        const gid = `repacklab-${post.id}`;
+        if (existingIds.has(gid)) {
+          hitExisting = true;
+          continue;
+        }
+        toHydrate.push(post);
+      }
+
+      const cappedBatch = initialCountInDb > 0 ? toHydrate : toHydrate.slice(0, 10);
+      for (let i = 0; i < cappedBatch.length; i += 4) {
+        const chunk = cappedBatch.slice(i, i + 4);
+        const hydrated = await Promise.all(
+          chunk.map(p => hydrateRepackLabPostForCron(p, existingSlugs).catch(() => null))
+        );
+        for (const row of hydrated) {
+          if (!row) continue;
+          existingIds.add(row.id);
+          rowsToInsert.push(row);
+          newAdded++;
+        }
+      }
+
+      if (hitExisting || initialCountInDb === 0 || recentRes.data.length < 20) break;
+    }
+  } catch {}
+
+  // 2. BACKFILL DE ANTIGOS (+oldLimit/dia para este tipo usando cursor before=oldestCursorIso)
+  if (oldLimit > 0) {
+    try {
+      let cursor = oldestCursorIso ? toWpIsoNoMs(oldestCursorIso) : null;
+      for (let page = 1; page <= 4 && oldAdded < oldLimit; page++) {
+        const url = cursor
+          ? `https://repacklab.com/wp-json/wp/v2/posts?per_page=20&${catQuery}&before=${encodeURIComponent(cursor)}&_embed=1`
+          : `https://repacklab.com/wp-json/wp/v2/posts?per_page=20&page=2&${catQuery}&_embed=1`;
+
+        const oldRes = await fetchJsonSafe(url);
+        if (!oldRes.ok || !Array.isArray(oldRes.data) || oldRes.data.length === 0) {
+          if (oldRes.status === 400 || (Array.isArray(oldRes.data) && oldRes.data.length === 0)) archiveCompleted = true;
+          break;
+        }
+
+        let oldestInBatch: string | null = null;
+        const candidates: any[] = [];
+        for (const post of oldRes.data) {
+          const postIso = toUtcIso(post);
+          if (!oldestInBatch || new Date(postIso).getTime() < new Date(oldestInBatch).getTime()) {
+            oldestInBatch = postIso;
+          }
+          const gid = `repacklab-${post.id}`;
+          if (existingIds.has(gid)) continue;
+          candidates.push(post);
+        }
+
+        for (let i = 0; i < candidates.length && oldAdded < oldLimit; i += 4) {
+          const needed = oldLimit - oldAdded;
+          const chunk = candidates.slice(i, i + Math.min(4, needed + 1));
+          const hydrated = await Promise.all(
+            chunk.map(p => hydrateRepackLabPostForCron(p, existingSlugs).catch(() => null))
+          );
+          for (const row of hydrated) {
+            if (!row || oldAdded >= oldLimit) continue;
+            existingIds.add(row.id);
+            rowsToInsert.push(row);
+            oldAdded++;
+          }
+        }
+
+        if (!oldestInBatch || oldestInBatch === cursor || oldRes.data.length < 20) break;
+        cursor = toWpIsoNoMs(oldestInBatch);
+      }
+    } catch {}
+  }
+
+  let savedCount = 0;
+  if (rowsToInsert.length > 0) {
+    for (let i = 0; i < rowsToInsert.length; i += 20) {
+      const batch = rowsToInsert.slice(i, i + 20);
+      const { error } = await supabase.from('games').upsert(batch, { onConflict: 'id' });
+      if (!error) savedCount += batch.length;
+    }
+  }
+  if (savedCount === 0) {
+    newAdded = 0;
+    oldAdded = 0;
+  }
+
+  const totalNow = initialCountInDb + newAdded + oldAdded;
+  return {
+    site: `repacklab_${modeType}`,
+    repacker: 'RepackLab',
+    platform: 'PC',
+    typeLabel: isAdultMode ? 'Adulto (+18)' : 'PC Pré-Instalado (Normal)',
+    newAdded,
+    oldAdded,
+    totalInDb: totalNow,
+    totalAvailable,
+    archiveCompleted: archiveCompleted || totalNow >= totalAvailable,
+    oldestCursorUsed: oldestCursorIso
+  };
+}
+
+// ======================= CONSOLES PLAYSTATION (THEZUKOSTORE PS1 / PS2 / PS3) =======================
+function parseZukoCatalogHtml(html: string) {
+  const cards: Array<{ zukoId: string; title: string; coverUrl: string; format: string; size: string }> = [];
+  const seen = new Set<string>();
+  const cardRe = /<a[^>]+href="[^"]*juego\.php\?id=(\d+)"[^>]*class="zuko-card"[^>]*>([\s\S]*?)<\/a>/gi;
+  for (const m of html.matchAll(cardRe)) {
+    const zukoId = m[1];
+    if (!zukoId || seen.has(zukoId)) continue;
+    seen.add(zukoId);
+    const body = m[2] || '';
+    const altTitle = body.match(/alt="([^"]+)"/i)?.[1] || body.match(/<h[234][^>]*>([\s\S]*?)<\/h[234]>/i)?.[1] || '';
+    const title = decodeHtml(altTitle.replace(/<[^>]+>/g, ' '));
+    const coverUrl = body.match(/<img[^>]+src="([^"]+)"/i)?.[1] || '';
+    const format = decodeHtml(body.match(/class="zuko-case-format"[^>]*>([^<]+)</i)?.[1] || 'PKG').toUpperCase();
+    const size = decodeHtml(body.match(/class="zuko-case-size"[^>]*>([^<]+)</i)?.[1] || '1.5 GB').toUpperCase();
+    if (title && coverUrl) {
+      cards.push({ zukoId, title, coverUrl, format, size });
+    }
+  }
+  const pageNums = [...html.matchAll(/pagina=(\d+)/gi)].map(m => Number(m[1]));
+  return { cards, maxPage: Math.max(1, ...pageNums) };
+}
+
+async function fetchAndHydrateZukoConsoleCard(params: {
+  card: { zukoId: string; title: string; coverUrl: string; format: string; size: string };
+  consolePlat: 'PS1' | 'PS2' | 'PS3';
+  createdAtIso: string;
+  existingIds: Set<string>;
+  existingSlugs: Set<string>;
+}) {
+  const { card, consolePlat, createdAtIso, existingIds, existingSlugs } = params;
+  const gameId = `zuko-${consolePlat.toLowerCase()}-${card.zukoId}`;
+  if (existingIds.has(gameId)) return null;
+
+  let description = `${card.title} (${consolePlat} ${card.format}) — versão preservada no acervo PlayStation pronto para console desbloqueado ou emulador.`;
+  let directUrl = `https://thezukostore.com/descargas.php?id=${card.zukoId}`;
+
+  try {
+    const [detRes, dlRes] = await Promise.all([
+      fetch(`https://thezukostore.com/juego.php?id=${card.zukoId}`, {
+        headers: { 'User-Agent': BOT_UA },
+        signal: AbortSignal.timeout(7000)
+      }),
+      fetch(`https://thezukostore.com/descargas.php?id=${card.zukoId}`, {
+        headers: { 'User-Agent': BOT_UA, Referer: `https://thezukostore.com/juego.php?id=${card.zukoId}` },
+        signal: AbortSignal.timeout(7000)
+      })
+    ]);
+    if (detRes.ok) {
+      const dh = await detRes.text();
+      const ogDesc = decodeHtml(dh.match(/<meta[^>]+(?:name="description"|property="og:description")[^>]+content="([^"]+)"/i)?.[1] || '');
+      if (ogDesc && ogDesc.length > 20) description = ogDesc;
+    }
+    if (dlRes.ok) {
+      const dlHtml = await dlRes.text();
+      const extUrl = [...dlHtml.matchAll(/href="(https?:\/\/(?!thezukostore\.com|fonts\.|cdnjs\.|pagead)[^"]+)"/gi)]
+        .map(m => m[1])
+        .find(Boolean);
+      if (extUrl) directUrl = extUrl;
+    }
+  } catch {}
+
+  const slugBase = makeSlug(card.title);
+  const slug = ensureUniqueSlug(`${slugBase}-${consolePlat.toLowerCase()}`, `zuko-${card.zukoId}`, existingSlugs);
+  existingIds.add(gameId);
+
+  const isPkg = card.format.includes('PKG');
+  const firmware =
+    consolePlat === 'PS1'
+      ? 'PS1 / PS3 HEN / DuckStation'
+      : consolePlat === 'PS2'
+      ? 'PS2 OPL / PS3 HEN / PCSX2'
+      : 'PS3 CFW / HEN / RPCS3';
+
+  return {
+    id: gameId,
+    title: card.title.slice(0, 100),
+    slug,
+    cover_url: card.coverUrl,
+    banner_url: card.coverUrl,
+    short_description: description.slice(0, 180) + (description.length > 180 ? '...' : ''),
+    description,
+    genres: mapGenres(`${card.title} ${description}`),
+    categories: ['TheZukoStore', consolePlat, 'PlayStation', 'Preservação de Consoles', card.format],
+    release_year: consolePlat === 'PS1' ? 1999 : consolePlat === 'PS2' ? 2005 : 2011,
+    release_date: consolePlat,
+    developer: `${consolePlat} Classics`,
+    publisher: 'TheZukoStore Archive',
+    repacker: 'TheZukoStore (PKG)',
+    version: `${consolePlat} • ${card.format}`,
+    repack_size: card.size,
+    original_size: card.size,
+    crack_status: 'Desbloqueado / CFW / Emulador',
+    crack_group: 'PlayStation Scene',
+    title_id: `${consolePlat}-${card.zukoId}`,
+    firmware,
+    source_origin: 'TheZukoStore',
+    has_pkg_format: isPkg,
+    has_pc_torrent: false,
+    has_pt_br_audio: /pt.?br|dublado|espanol|multi/i.test(card.title),
+    has_pt_br_subs: /pt.?br|legendado|multi/i.test(card.title),
+    download_links: [
+      {
+        id: `dl-${gameId}-1`,
+        type: isPkg ? 'pkg' : 'direct',
+        format: isPkg ? 'pkg' : 'iso',
+        platform: consolePlat,
+        label: `Download ${consolePlat} ${card.format} (${card.size} • TheZukoStore)`,
+        url: directUrl,
+        size: card.size,
+        titleId: `${consolePlat}-${card.zukoId}`,
+        firmware,
+        hostName: 'TheZukoStore'
+      },
+      {
+        id: `dl-${gameId}-page`,
+        type: 'direct',
+        format: 'direct',
+        platform: consolePlat,
+        label: `Espelho Alternativo (${consolePlat} · TheZukoStore)`,
+        url: `https://thezukostore.com/descargas.php?id=${card.zukoId}`,
+        size: card.size,
+        hostName: 'thezukostore.com'
+      }
+    ],
+    system_requirements: {
+      minimum: {
+        os: `${consolePlat} CFW/HEN ou Emulador PC/Android`,
+        processor: 'Dual-Core / Snapdragon 680+',
+        memory: '2 GB RAM',
+        graphics: 'OpenGL ES 3.0 / Vulkan',
+        storage: `${card.size} livres`,
+        directx: firmware
+      },
+      recommended: {
+        os: `${consolePlat} Real ou PC Windows/Linux`,
+        processor: 'Quad-Core i5 / Ryzen 3',
+        memory: '8 GB RAM',
+        graphics: 'NVIDIA GTX 960 / Vulkan',
+        storage: `${card.size} livres`,
+        directx: firmware
+      }
+    },
+    screenshots: [card.coverUrl],
+    rating: 0,
+    total_votes: 0,
+    tags: [consolePlat, 'PlayStation', card.format, 'TheZukoStore'],
+    downloads_count: 0,
+    views_count: 0,
+    is_featured: false,
+    is_trending: false,
+    platform: consolePlat,
+    created_at: createdAtIso
+  };
+}
+
+function extractZukoHomeLatestSection(homeHtml: string, consolePlat: 'PS1' | 'PS2' | 'PS3') {
+  if (!homeHtml) return [];
+  const nextHeadingMap: Record<'PS1' | 'PS2' | 'PS3', string> = {
+    PS1: 'PS2',
+    PS2: 'PS3',
+    PS3: 'Juegos Destacados'
+  };
+  const startRe = new RegExp(`>${consolePlat}<\\/h[1-6]>`, 'i');
+  const startMatch = startRe.exec(homeHtml);
+  if (!startMatch) return [];
+  const sliceAfter = homeHtml.slice(startMatch.index);
+  const nextRe = new RegExp(`>${nextHeadingMap[consolePlat]}<\\/h[1-6]>`, 'i');
+  const nextMatch = nextRe.exec(sliceAfter);
+  const blockHtml = nextMatch ? sliceAfter.slice(0, nextMatch.index) : sliceAfter.slice(0, 22000);
+  return parseZukoCatalogHtml(blockHtml).cards;
+}
+
+async function syncZukoConsolePlatform(params: {
+  supabase: any;
+  consolePlat: 'PS1' | 'PS2' | 'PS3';
+  phpFile: 'ps1.php' | 'ps2.php' | 'ps3.php';
+  zukoHomeHtml?: string;
+  existingIds: Set<string>;
+  existingSlugs: Set<string>;
+  maxSeenNumericId: number;
+  initialCountInDb: number;
+  oldLimit: number;
+}): Promise<SiteSyncStats> {
+  const { supabase, consolePlat, phpFile, zukoHomeHtml = '', existingIds, existingSlugs, maxSeenNumericId, initialCountInDb, oldLimit } = params;
+  const rowsToInsert: any[] = [];
+  let newAdded = 0;
+  let oldAdded = 0;
+  let totalAvailable = consolePlat === 'PS1' ? 135 : consolePlat === 'PS2' ? 362 : 562;
+  let maxPage = consolePlat === 'PS1' ? 7 : consolePlat === 'PS2' ? 19 : 29;
+
+  // Descobrir última página real e verificar adições novas em "Últimos Títulos Agregados" (homepage ZukoStore)
+  try {
+    const tailRes = await fetch(`https://thezukostore.com/${phpFile}?pagina=999`, {
+      headers: { 'User-Agent': BOT_UA },
+      signal: AbortSignal.timeout(8000)
+    });
+    if (tailRes.ok) {
+      const th = await tailRes.text();
+      const parsedTail = parseZukoCatalogHtml(th);
+      maxPage = parsedTail.maxPage;
+      totalAvailable = Math.max(totalAvailable, (maxPage - 1) * 20 + parsedTail.cards.length);
+    }
+
+    // 1. TODOS os títulos novos da seção "Últimos Títulos Agregados" dessa plataforma
+    const homeLatestCards = extractZukoHomeLatestSection(zukoHomeHtml, consolePlat);
+    const newerCards = homeLatestCards.filter(c => {
+      if (existingIds.has(`zuko-${consolePlat.toLowerCase()}-${c.zukoId}`)) return false;
+      return maxSeenNumericId > 0 ? Number(c.zukoId) > maxSeenNumericId : false;
+    });
+    for (let i = 0; i < newerCards.length; i += 4) {
+      const chunk = newerCards.slice(i, i + 4);
+      const rows = await Promise.all(
+        chunk.map(c =>
+          fetchAndHydrateZukoConsoleCard({
+            card: c,
+            consolePlat,
+            createdAtIso: new Date().toISOString(),
+            existingIds,
+            existingSlugs
+          }).catch(() => null)
+        )
+      );
+      for (const r of rows) {
+        if (r) {
+          rowsToInsert.push(r);
+          newAdded++;
+        }
+      }
+    }
+  } catch (err: any) {
+    console.error(`[TheZukoStore:${consolePlat}] Erro novos:`, err?.message);
+  }
+
+  // 2. BACKFILL DE ANTIGOS (+10/dia para PS1, PS2, PS3 até 31/12/2026)
+  if (oldLimit > 0) {
+    try {
+      const startPage = Math.min(maxPage, Math.max(1, 1 + Math.floor(initialCountInDb / 20)));
+      for (let offset = 0; offset < 4 && oldAdded < oldLimit; offset++) {
+        const page = ((startPage - 1 + offset) % maxPage) + 1;
+        const pRes = await fetch(`https://thezukostore.com/${phpFile}?pagina=${page}`, {
+          headers: { 'User-Agent': BOT_UA },
+          signal: AbortSignal.timeout(8000)
+        });
+        if (!pRes.ok) continue;
+        const html = await pRes.text();
+        const { cards } = parseZukoCatalogHtml(html);
+        const candidates = cards.filter(c => !existingIds.has(`zuko-${consolePlat.toLowerCase()}-${c.zukoId}`));
+        for (let i = 0; i < candidates.length && oldAdded < oldLimit; i += 4) {
+          const chunk = candidates.slice(i, i + Math.min(4, oldLimit - oldAdded));
+          const rows = await Promise.all(
+            chunk.map((c, idx) =>
+              fetchAndHydrateZukoConsoleCard({
+                card: c,
+                consolePlat,
+                createdAtIso: new Date(Date.now() - (page * 20 + i + idx + 1) * 3600 * 1000).toISOString(),
+                existingIds,
+                existingSlugs
+              }).catch(() => null)
+            )
+          );
+          for (const r of rows) {
+            if (!r || oldAdded >= oldLimit) continue;
+            rowsToInsert.push(r);
+            oldAdded++;
+          }
+        }
+      }
+    } catch (err: any) {
+      console.error(`[TheZukoStore:${consolePlat}] Erro backfill:`, err?.message);
+    }
+  }
+
+  let savedCount = 0;
+  if (rowsToInsert.length > 0) {
+    const { error } = await supabase.from('games').upsert(rowsToInsert, { onConflict: 'id' });
+    if (!error) savedCount = rowsToInsert.length;
+    else {
+      for (const row of rowsToInsert) {
+        const { error: rErr } = await supabase.from('games').upsert(row, { onConflict: 'id' });
+        if (!rErr) savedCount++;
+      }
+    }
+  }
+  if (savedCount === 0) {
+    newAdded = 0;
+    oldAdded = 0;
+  }
+
+  const totalNow = initialCountInDb + newAdded + oldAdded;
+  return {
+    site: `zuko_${consolePlat.toLowerCase()}`,
+    repacker: 'TheZukoStore (PKG)',
+    platform: consolePlat,
+    typeLabel: `${consolePlat} PKG/ISO`,
     newAdded,
     oldAdded,
     totalInDb: totalNow,
@@ -2746,148 +3419,370 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const requestedLimit = Math.min(50, Math.max(0, Number(req.query?.old_limit ?? OLD_GAMES_PER_SITE_PER_DAY)));
     const isBackfillActive = Date.now() <= Date.parse(BACKFILL_DEADLINE_ISO);
     const oldLimit = (!isBackfillActive || req.query?.mode === 'new-only') ? 0 : requestedLimit;
-    // dos.games continua até conclusão total do catálogo jogável (sem data limite)
-    const dosOldLimit = req.query?.mode === 'new-only' ? 0 : requestedLimit;
 
     console.log(
       isBackfillActive
-        ? `⏰ [CRON DIÁRIO] Regra ativa até 31/12/2026: Todos os novos + ${oldLimit} antigos/dia (FitGirl, DODI, Brother Game, 4FNet, IGG-Games sem +18, Repack-Igruha, dos.games)...`
-        : `⏰ [CRON DIÁRIO] Período pós-31/12/2026: Buscando APENAS jogos novos (FitGirl, DODI, Brother Game, 4FNet, IGG-Games sem +18, Repack-Igruha, dos.games)...`
+        ? `⏰ [CRON DIÁRIO] Regra ativa até 31/12/2026: Todos os novos + ${oldLimit} antigos/dia POR PLATAFORMA & TIPO (PC, Switch, PS1/PS2/PS3, Adulto +18, Igruha Repack/Portable/GOG, BrotherGame Ports/Repacks, MS-DOS)...`
+        : `⏰ [CRON DIÁRIO] Período pós-31/12/2026: Buscando APENAS TODOS os lançamentos novos por plataforma e tipo...`
     );
 
-    // 1. Carregar IDs, slugs e cursor mais antigo por repacker do Supabase
+    // 1. Carregar IDs, slugs, contagem e cursor mais antigo POR PLATAFORMA & TIPO do Supabase
     const existingIds = new Set<string>();
     const existingSlugs = new Set<string>();
-    const countByRepacker: Record<string, number> = {};
-    const oldestByRepacker: Record<string, string> = {};
+    const countByBucket: Record<string, number> = {};
+    const oldestByBucket: Record<string, string> = {};
+    const maxZukoIdByPlat: Record<'PS1' | 'PS2' | 'PS3', number> = { PS1: 0, PS2: 0, PS3: 0 };
+
+    const classifyBucket = (row: any): string => {
+      const id = String(row.id || '');
+      const rep = String(row.repacker || '');
+      const plat = String(row.platform || '').toLowerCase();
+      const cats = Array.isArray(row.categories) ? row.categories.map((c: any) => String(c).toLowerCase()) : [];
+      const ver = String(row.version || '').toLowerCase();
+
+      if (id.startsWith('zuko-ps1-') || (rep.includes('Zuko') && plat === 'ps1')) return 'zuko_ps1';
+      if (id.startsWith('zuko-ps2-') || (rep.includes('Zuko') && plat === 'ps2')) return 'zuko_ps2';
+      if (id.startsWith('zuko-ps3-') || (rep.includes('Zuko') && plat === 'ps3')) return 'zuko_ps3';
+
+      if (rep === 'FitGirl Repack') {
+        if (id.startsWith('fg-switch-') || plat.includes('switch') || cats.includes('nintendo switch') || cats.includes('switch')) {
+          return 'fitgirl_switch';
+        }
+        return 'fitgirl_pc';
+      }
+      if (rep === 'DODI Repack') return 'dodi_pc';
+      if (rep === 'Brother Game') {
+        return cats.includes('ports nativos') || ver.includes('port') ? 'brothergame_ports' : 'brothergame_repacks';
+      }
+      if (rep === '4FNet') return '4fnet_pc';
+      if (rep === 'IGG-Games') return 'igg_pc';
+      if (rep === 'Repack-Igruha') {
+        if (cats.includes('portable') || ver.includes('portable')) return 'igruha_portable';
+        if (cats.includes('gog') || ver.includes('gog')) return 'igruha_gog';
+        return 'igruha_repack';
+      }
+      if (rep === 'RepackLab') {
+        return cats.includes('adulto 18+') || ver.includes('+18') ? 'repacklab_adult' : 'repacklab_normal';
+      }
+      if (rep === 'dos.games (MS-DOS)' || id.startsWith('dos-')) return 'dos_msdos';
+      return rep || 'other';
+    };
 
     const pageSize = 1000;
     let from = 0;
     while (true) {
       const { data, error } = await supabase
         .from('games')
-        .select('id, slug, repacker, created_at')
+        .select('id, slug, repacker, platform, categories, version, created_at')
         .range(from, from + pageSize - 1);
 
       if (error || !data || data.length === 0) break;
       for (const row of data) {
         if (row.id) existingIds.add(row.id);
         if (row.slug) existingSlugs.add(row.slug);
-        const rep = row.repacker || '';
-        countByRepacker[rep] = (countByRepacker[rep] || 0) + 1;
+
+        const bucket = classifyBucket(row);
+        countByBucket[bucket] = (countByBucket[bucket] || 0) + 1;
         if (row.created_at) {
-          if (!oldestByRepacker[rep] || new Date(row.created_at).getTime() < new Date(oldestByRepacker[rep]).getTime()) {
-            oldestByRepacker[rep] = row.created_at;
+          if (!oldestByBucket[bucket] || new Date(row.created_at).getTime() < new Date(oldestByBucket[bucket]).getTime()) {
+            oldestByBucket[bucket] = row.created_at;
           }
+        }
+        const zMatch = String(row.id || '').match(/^zuko-(ps[123])-(\d+)$/i);
+        if (zMatch) {
+          const pKey = zMatch[1].toUpperCase() as 'PS1' | 'PS2' | 'PS3';
+          maxZukoIdByPlat[pKey] = Math.max(maxZukoIdByPlat[pKey], Number(zMatch[2]));
         }
       }
       if (data.length < pageSize) break;
       from += pageSize;
     }
 
-    // 2. Executar os 7 sites em paralelo (FitGirl, DODI, Brother Game, 4FNet, IGG-Games sem +18, Repack-Igruha e dos.games MS-DOS)
-    const [fgStats, dodiStats, bgStats, fourFStats, iggStats, igruhaStats, dosStats] = await Promise.all([
+    const mergePairStats = (key: string, repacker: string, a: SiteSyncStats, b: SiteSyncStats, c?: SiteSyncStats): SiteSyncStats => ({
+      site: key,
+      repacker,
+      newAdded: a.newAdded + b.newAdded + (c?.newAdded || 0),
+      oldAdded: a.oldAdded + b.oldAdded + (c?.oldAdded || 0),
+      totalInDb: a.totalInDb + b.totalInDb + (c?.totalInDb || 0),
+      totalAvailable: a.totalAvailable + b.totalAvailable + (c?.totalAvailable || 0),
+      archiveCompleted: a.archiveCompleted && b.archiveCompleted && (c ? c.archiveCompleted : true),
+      oldestCursorUsed: a.oldestCursorUsed || b.oldestCursorUsed || c?.oldestCursorUsed || null
+    });
+
+    // 2. Executar TODAS as plataformas & tipos (Grupo PC/Switch + Grupo Consoles/Portables/MS-DOS)
+    const [
+      fgPcStats,
+      fgSwitchStats,
+      dodiStats,
+      bgPortsStats,
+      bgRepacksStats,
+      fourFStats,
+      iggStats,
+      repackLabNormalStats,
+      repackLabAdultStats
+    ] = await Promise.all([
       syncSiteNewPlusDailyBackfill({
         supabase,
-        siteKey: 'fitgirl',
+        siteKey: 'fitgirl_pc',
         repackerName: 'FitGirl Repack',
+        platformLabel: 'PC',
+        typeLabel: 'Repacks PC',
         slugSuffix: 'fg',
         apiBase: 'https://fitgirl-repacks.site/wp-json/wp/v2/posts',
+        extraQuery: '&categories_exclude=41,42,43,330',
         useEmbed: false,
         parser: parseFitGirlPost,
         existingIds,
         existingSlugs,
-        oldestCursorIso: oldestByRepacker['FitGirl Repack'] || null,
-        initialCountInDb: countByRepacker['FitGirl Repack'] || 0,
+        oldestCursorIso: oldestByBucket['fitgirl_pc'] || null,
+        initialCountInDb: countByBucket['fitgirl_pc'] || 0,
+        oldLimit
+      }),
+      syncSiteNewPlusDailyBackfill({
+        supabase,
+        siteKey: 'fitgirl_switch',
+        repackerName: 'FitGirl Repack',
+        platformLabel: 'Nintendo Switch',
+        typeLabel: 'Switch Emulated',
+        slugSuffix: 'fg-switch',
+        apiBase: 'https://fitgirl-repacks.site/wp-json/wp/v2/posts',
+        extraQuery: '&categories=43',
+        useEmbed: false,
+        parser: parseFitGirlSwitchPost,
+        existingIds,
+        existingSlugs,
+        oldestCursorIso: oldestByBucket['fitgirl_switch'] || null,
+        initialCountInDb: countByBucket['fitgirl_switch'] || 0,
         oldLimit
       }),
       syncSiteNewPlusDailyBackfill({
         supabase,
         siteKey: 'dodi',
         repackerName: 'DODI Repack',
+        platformLabel: 'PC',
+        typeLabel: 'Repacks PC',
         slugSuffix: 'dodi',
         apiBase: 'https://dodi-repacks.site/wp-json/wp/v2/posts',
         useEmbed: false,
         parser: parseDodiPost,
         existingIds,
         existingSlugs,
-        oldestCursorIso: oldestByRepacker['DODI Repack'] || null,
-        initialCountInDb: countByRepacker['DODI Repack'] || 0,
+        oldestCursorIso: oldestByBucket['dodi_pc'] || null,
+        initialCountInDb: countByBucket['dodi_pc'] || 0,
         oldLimit
       }),
       syncBrotherGameNewPlusDailyBackfill({
         supabase,
+        modeType: 'ports',
         existingIds,
         existingSlugs,
-        oldestCursorIso: oldestByRepacker['Brother Game'] || null,
-        initialCountInDb: countByRepacker['Brother Game'] || 0,
+        oldestCursorIso: oldestByBucket['brothergame_ports'] || null,
+        initialCountInDb: countByBucket['brothergame_ports'] || 0,
+        oldLimit
+      }),
+      syncBrotherGameNewPlusDailyBackfill({
+        supabase,
+        modeType: 'repacks',
+        existingIds,
+        existingSlugs,
+        oldestCursorIso: oldestByBucket['brothergame_repacks'] || null,
+        initialCountInDb: countByBucket['brothergame_repacks'] || 0,
         oldLimit
       }),
       syncSiteNewPlusDailyBackfill({
         supabase,
         siteKey: '4fnet',
         repackerName: '4FNet',
+        platformLabel: 'PC',
+        typeLabel: 'Links Diretos PC',
         slugSuffix: '4fnet',
         apiBase: 'https://www.4fnet.org/wp-json/wp/v2/posts',
         useEmbed: true,
         parser: parseFourFNetPost,
         existingIds,
         existingSlugs,
-        oldestCursorIso: oldestByRepacker['4FNet'] || null,
-        initialCountInDb: countByRepacker['4FNet'] || 0,
+        oldestCursorIso: oldestByBucket['4fnet_pc'] || null,
+        initialCountInDb: countByBucket['4fnet_pc'] || 0,
         oldLimit
       }),
       syncIggGamesNewPlusDailyBackfill({
         supabase,
         existingIds,
         existingSlugs,
-        oldestCursorIso: oldestByRepacker['IGG-Games'] || null,
-        initialCountInDb: countByRepacker['IGG-Games'] || 0,
+        oldestCursorIso: oldestByBucket['igg_pc'] || null,
+        initialCountInDb: countByBucket['igg_pc'] || 0,
         oldLimit
       }),
-      syncRepackIgruhaNewPlusDailyBackfill({
+      syncRepackLabTypeNewPlusDailyBackfill({
         supabase,
+        modeType: 'normal',
         existingIds,
         existingSlugs,
-        initialCountInDb: countByRepacker['Repack-Igruha'] || 0,
+        oldestCursorIso: oldestByBucket['repacklab_normal'] || null,
+        initialCountInDb: countByBucket['repacklab_normal'] || 0,
+        oldLimit
+      }),
+      syncRepackLabTypeNewPlusDailyBackfill({
+        supabase,
+        modeType: 'adult',
+        existingIds,
+        existingSlugs,
+        oldestCursorIso: oldestByBucket['repacklab_adult'] || null,
+        initialCountInDb: countByBucket['repacklab_adult'] || 0,
+        oldLimit
+      })
+    ]);
+
+    const zukoHomeHtml = await fetch('https://thezukostore.com/', {
+      headers: { 'User-Agent': BOT_UA },
+      signal: AbortSignal.timeout(8000)
+    })
+      .then(r => (r.ok ? r.text() : ''))
+      .catch(() => '');
+
+    const [
+      igruhaRepackStats,
+      igruhaPortableStats,
+      igruhaGogStats,
+      zukoPs1Stats,
+      zukoPs2Stats,
+      zukoPs3Stats,
+      dosStats
+    ] = await Promise.all([
+      syncRepackIgruhaTypeNewPlusBackfill({
+        supabase,
+        typeKey: 'repack',
+        existingIds,
+        existingSlugs,
+        initialCountInDb: countByBucket['igruha_repack'] || 0,
+        oldLimit
+      }),
+      syncRepackIgruhaTypeNewPlusBackfill({
+        supabase,
+        typeKey: 'portable',
+        existingIds,
+        existingSlugs,
+        initialCountInDb: countByBucket['igruha_portable'] || 0,
+        oldLimit
+      }),
+      syncRepackIgruhaTypeNewPlusBackfill({
+        supabase,
+        typeKey: 'gog',
+        existingIds,
+        existingSlugs,
+        initialCountInDb: countByBucket['igruha_gog'] || 0,
+        oldLimit
+      }),
+      syncZukoConsolePlatform({
+        supabase,
+        consolePlat: 'PS1',
+        phpFile: 'ps1.php',
+        zukoHomeHtml,
+        existingIds,
+        existingSlugs,
+        maxSeenNumericId: maxZukoIdByPlat.PS1,
+        initialCountInDb: countByBucket['zuko_ps1'] || 0,
+        oldLimit
+      }),
+      syncZukoConsolePlatform({
+        supabase,
+        consolePlat: 'PS2',
+        phpFile: 'ps2.php',
+        zukoHomeHtml,
+        existingIds,
+        existingSlugs,
+        maxSeenNumericId: maxZukoIdByPlat.PS2,
+        initialCountInDb: countByBucket['zuko_ps2'] || 0,
+        oldLimit
+      }),
+      syncZukoConsolePlatform({
+        supabase,
+        consolePlat: 'PS3',
+        phpFile: 'ps3.php',
+        zukoHomeHtml,
+        existingIds,
+        existingSlugs,
+        maxSeenNumericId: maxZukoIdByPlat.PS3,
+        initialCountInDb: countByBucket['zuko_ps3'] || 0,
         oldLimit
       }),
       syncDosGamesNewPlusDailyBackfill({
         supabase,
         existingIds,
         existingSlugs,
-        initialCountInDb: countByRepacker['dos.games (MS-DOS)'] || 0,
-        oldLimit: dosOldLimit
+        initialCountInDb: countByBucket['dos_msdos'] || 0,
+        oldLimit
       })
     ]);
 
-    const processedCount =
-      fgStats.newAdded + fgStats.oldAdded +
-      dodiStats.newAdded + dodiStats.oldAdded +
-      bgStats.newAdded + bgStats.oldAdded +
-      fourFStats.newAdded + fourFStats.oldAdded +
-      iggStats.newAdded + iggStats.oldAdded +
-      igruhaStats.newAdded + igruhaStats.oldAdded +
-      dosStats.newAdded + dosStats.oldAdded;
+    const allBuckets = [
+      fgPcStats,
+      fgSwitchStats,
+      dodiStats,
+      bgPortsStats,
+      bgRepacksStats,
+      fourFStats,
+      iggStats,
+      igruhaRepackStats,
+      igruhaPortableStats,
+      igruhaGogStats,
+      repackLabNormalStats,
+      repackLabAdultStats,
+      zukoPs1Stats,
+      zukoPs2Stats,
+      zukoPs3Stats,
+      dosStats
+    ];
+
+    const processedCount = allBuckets.reduce((sum, s) => sum + s.newAdded + s.oldAdded, 0);
+    const totalOldAdded = allBuckets.reduce((sum, s) => sum + s.oldAdded, 0);
+    const totalNewAdded = allBuckets.reduce((sum, s) => sum + s.newAdded, 0);
+
+    const fgCombined = mergePairStats('fitgirl', 'FitGirl Repack', fgPcStats, fgSwitchStats);
+    const bgCombined = mergePairStats('brothergame', 'Brother Game', bgPortsStats, bgRepacksStats);
+    const igruhaCombined = mergePairStats('repack-igruha', 'Repack-Igruha', igruhaRepackStats, igruhaPortableStats, igruhaGogStats);
+    const repackLabCombined = mergePairStats('repacklab', 'RepackLab', repackLabNormalStats, repackLabAdultStats);
+    const zukoCombined = mergePairStats('thezukostore', 'TheZukoStore (PKG)', zukoPs1Stats, zukoPs2Stats, zukoPs3Stats);
 
     return res.status(200).json({
       success: true,
       backfillActive: isBackfillActive,
       backfillEndsAt: BACKFILL_DEADLINE_ISO,
       message: isBackfillActive
-        ? `Regra diária executada (até 31/12/2026): novos + até ${oldLimit} antigos/dia por site (FitGirl, DODI, Brother Game, 4FNet, IGG-Games sem +18, Repack-Igruha e dos.games MS-DOS).`
-        : `Regra pós-31/12/2026 executada: busca de apenas jogos novos (FitGirl, DODI, Brother Game, 4FNet, IGG-Games sem +18, Repack-Igruha e dos.games MS-DOS).`,
+        ? `Regra diária executada (até 31/12/2026): ${totalNewAdded} novos + ${totalOldAdded} antigos (${oldLimit}/dia por plataforma & tipo em 16 categorias: PC, Switch, PS1/PS2/PS3, Adulto +18, Repack-Igruha, Brother Game e MS-DOS).`
+        : `Regra pós-31/12/2026 executada: busca automática apenas de TODOS os jogos novos (${totalNewAdded} adicionados por plataforma e tipo).`,
       processed: processedCount,
       oldLimitPerSite: oldLimit,
+      bucketsCount: allBuckets.length,
       summary: {
-        fitgirl: fgStats,
+        fitgirl: fgCombined,
         dodi: dodiStats,
-        brothergame: bgStats,
+        brothergame: bgCombined,
         fourFNet: fourFStats,
         iggGames: iggStats,
-        repackIgruha: igruhaStats,
+        repackIgruha: igruhaCombined,
+        repackLab: repackLabCombined,
+        consolesPs: zukoCombined,
         dosGames: dosStats,
-        brotherGameAdded: bgStats.newAdded + bgStats.oldAdded
+        brotherGameAdded: bgCombined.newAdded + bgCombined.oldAdded,
+        breakdown: {
+          fitgirlPc: fgPcStats,
+          fitgirlSwitch: fgSwitchStats,
+          dodiPc: dodiStats,
+          brothergamePorts: bgPortsStats,
+          brothergameRepacks: bgRepacksStats,
+          fourFNetPc: fourFStats,
+          iggGamesPc: iggStats,
+          igruhaRepack: igruhaRepackStats,
+          igruhaPortable: igruhaPortableStats,
+          igruhaGog: igruhaGogStats,
+          repackLabNormal: repackLabNormalStats,
+          repackLabAdult: repackLabAdultStats,
+          zukoPs1: zukoPs1Stats,
+          zukoPs2: zukoPs2Stats,
+          zukoPs3: zukoPs3Stats,
+          dosGames: dosStats
+        }
       },
       timestamp: new Date().toISOString()
     });

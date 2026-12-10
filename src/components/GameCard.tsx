@@ -10,7 +10,8 @@ import {
   ArrowRight,
   Eye,
   Download,
-  Users
+  Users,
+  Lock
 } from 'lucide-react';
 import { Game } from '../types';
 import { useGame } from '../context/GameContext';
@@ -22,6 +23,7 @@ import {
   getOpenCriticTierColor
 } from '../utils/ratingUtils';
 import { getGameCover, handleImageError } from '../utils/imageUtils';
+import { isAdultGame } from '../utils/adultUtils';
 
 interface GameCardProps {
   game: Game;
@@ -34,7 +36,11 @@ export const GameCard: React.FC<GameCardProps> = ({ game, rank }) => {
     setActiveGame, 
     isInLibrary, 
     addToLibrary, 
-    removeFromLibrary
+    removeFromLibrary,
+    isAdultVerified,
+    adultGateReason,
+    adultBlurEnabled,
+    openAuthModal
   } = useGame();
   const { t } = useLanguage();
   
@@ -42,6 +48,8 @@ export const GameCard: React.FC<GameCardProps> = ({ game, rank }) => {
   const overallScore = getOverallRatingScore(game);
   const metaBadge = getMetacriticBadgeColor(critic.metacritic);
   const openBadge = getOpenCriticTierColor(critic.opencriticTier);
+  const adultContent = isAdultGame(game);
+  const shouldBlurAdult = adultContent && (!isAdultVerified || adultBlurEnabled);
   
   const libraryStatus = isInLibrary(game.id);
 
@@ -63,6 +71,7 @@ export const GameCard: React.FC<GameCardProps> = ({ game, rank }) => {
     if (repacker.includes('4FNet')) return 'bg-orange-500/20 text-orange-700 dark:text-orange-300 border-orange-500/30';
     if (repacker.includes('IGG-Games')) return 'bg-violet-500/20 text-violet-700 dark:text-violet-300 border-violet-500/30';
     if (repacker.includes('Igruha')) return 'bg-teal-500/20 text-teal-700 dark:text-teal-300 border-teal-500/30';
+    if (repacker.includes('RepackLab')) return 'bg-fuchsia-500/20 text-fuchsia-700 dark:text-fuchsia-300 border-fuchsia-500/30';
     if (repacker.includes('dos.games') || repacker.includes('MS-DOS')) return 'bg-amber-500/25 text-amber-800 dark:text-amber-300 border-amber-500/40';
     if (repacker.includes('ElAmigos')) return 'bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-500/30';
     return 'bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 border-cyan-500/30';
@@ -71,6 +80,11 @@ export const GameCard: React.FC<GameCardProps> = ({ game, rank }) => {
   return (
     <div
       onClick={(e) => {
+        if (adultContent && adultGateReason === 'not_logged_in') {
+          e.preventDefault();
+          openAuthModal('register', '🔞 Conteúdo adulto (+18): cadastre-se informando sua data de nascimento (18+) ou faça login para liberar.');
+          return;
+        }
         if (e.metaKey || e.ctrlKey) {
           window.open(`/game/${game.slug}`, '_blank');
           return;
@@ -88,9 +102,33 @@ export const GameCard: React.FC<GameCardProps> = ({ game, rank }) => {
           alt={game.title}
           referrerPolicy="no-referrer"
           onError={(e) => handleImageError(e, game)}
-          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+          className={`h-full w-full object-cover transition-transform duration-500 ${
+            shouldBlurAdult
+              ? 'blur-2xl scale-110 brightness-[0.3] select-none pointer-events-none'
+              : 'group-hover:scale-105'
+          }`}
           loading="lazy"
         />
+
+        {shouldBlurAdult && (
+          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center p-4 text-center bg-slate-950/55 backdrop-blur-md">
+            <div className="w-12 h-12 rounded-2xl bg-rose-500/20 border border-rose-500/50 flex items-center justify-center mb-2 shadow-lg shadow-rose-950/50">
+              <Lock className="w-5 h-5 text-rose-400" />
+            </div>
+            <span className="px-2.5 py-0.5 rounded-md bg-rose-600 text-white text-[10px] font-black uppercase tracking-wider shadow">
+              🔞 +18 ADULTO
+            </span>
+            <p className="text-[11px] font-bold text-slate-200 mt-2 leading-tight max-w-[180px]">
+              {adultGateReason === 'not_logged_in'
+                ? 'Apenas cadastrados (+18)'
+                : adultGateReason === 'missing_birthdate'
+                ? 'Confirme idade (+18) para ver'
+                : adultGateReason === 'underage'
+                ? 'Bloqueado para menores de 18 anos'
+                : 'Modo Discreto Ativo'}
+            </p>
+          </div>
+        )}
 
         {/* Gradient shadows */}
         <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/20 to-transparent opacity-80 group-hover:opacity-60 transition-opacity" />
@@ -156,6 +194,17 @@ export const GameCard: React.FC<GameCardProps> = ({ game, rank }) => {
               >
                 <span>👾</span>
                 <span>Online</span>
+              </span>
+            )}
+
+            {/* +18 Adult Badge */}
+            {adultContent && (
+              <span
+                className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-rose-600 text-white border border-rose-400 font-extrabold flex items-center gap-0.5 shadow-sm"
+                title="Conteúdo Adulto (+18) — Restrito a maiores de idade cadastrados"
+              >
+                <span>🔞</span>
+                <span>+18</span>
               </span>
             )}
           </div>

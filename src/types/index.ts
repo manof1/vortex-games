@@ -163,7 +163,7 @@ export interface Game {
   hasPkgFormat?: boolean; // Possui versão instalável PKG (TheZukoStore/PlayStation)
   hasPcTorrent?: boolean; // Possui versão Torrent PC (FitGirl/Tapochek)
   titleId?: string; // Ex: CUSA-34388 (ZukoStore CUSA ID)
-  sourceOrigin?: 'TheZukoStore' | 'Tapochek.net' | 'FitGirl' | 'Scene' | 'Multi-Tracker' | '4FNet' | 'BrotherGame' | 'IGG-Games' | 'DosGames' | 'Repack-Igruha';
+  sourceOrigin?: 'TheZukoStore' | 'Tapochek.net' | 'FitGirl' | 'Scene' | 'Multi-Tracker' | '4FNet' | 'BrotherGame' | 'IGG-Games' | 'DosGames' | 'Repack-Igruha' | 'RepackLab';
   originalTrackerUrl?: string; // Link da fonte original (Tapochek / ZukoStore)
   cheats?: GameCheat[]; // Códigos e cheats puxados do GameFAQs/WeMod/API
   mods?: GameMod[]; // Mods populares do Nexus Mods (https://www.nexusmods.com/)
@@ -175,6 +175,7 @@ export interface Game {
   installNotes?: string; // Notas e dicas específicas de instalação do lançamento
   lastCheatsSync?: string; // Data ISO da última verificação/sincronização de cheats
   cheatsSyncStatus?: 'synced' | 'pending' | 'custom'; // Status de sincronização
+  isAdult?: boolean; // Indica conteúdo adulto (+18) que exige cadastro e verificação de idade
   _isSummary?: boolean; // Indica objeto resumido do catálogo antes da hidratação completa
 }
 
@@ -201,6 +202,8 @@ export interface UserProfile {
   totalDownloads: number;
   reviewsCount?: number;
   email?: string;
+  birthDate?: string; // Formato ISO YYYY-MM-DD para verificação +18
+  isAdultVerified?: boolean;
 }
 
 export interface UserLibraryEntry {
@@ -236,6 +239,7 @@ export interface FilterState {
   yearRange?: 'all' | '2024-2026' | '2020-2023' | '2015-2019' | 'retro'; // Filtro por Faixa de Ano
   platform?: 'all' | 'pc' | 'playstation' | 'nintendo' | 'retro'; // Filtro por Plataforma / Console
   minRating?: number; // Filtro de nota mínima (ex: 4.5+)
+  hideAdult?: boolean; // Ocultar totalmente títulos +18 da listagem
 }
 
 export interface GameRequest {

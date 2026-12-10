@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { Game, Comment } from '../types';
 import { getGameCover, getGameBanner } from '../utils/imageUtils';
 import { filterOutRiotPixels } from '../utils/linkFilters';
+import { hasAdultMarker } from '../utils/adultUtils';
 
 // Credenciais configuradas
 export const SUPABASE_URL = 
@@ -111,6 +112,11 @@ export function mapSupabaseRowToGame(item: any, isSummary = false): Game {
     platform: item.platform || (item.has_pkg_format ? 'PlayStation' : 'PC'),
     gamefaqsCheatsUrl: item.gamefaqs_cheats_url || item.gamefaqsCheatsUrl || undefined,
     nexusModsUrl: item.nexus_mods_url || item.nexusModsUrl || undefined,
+    isAdult: Boolean(
+      item.is_adult ??
+      item.isAdult ??
+      hasAdultMarker(item.categories, item.tags, item.genres)
+    ),
     _isSummary: isSummary
   };
 }
@@ -248,7 +254,9 @@ export async function upsertGameToSupabase(game: Game): Promise<{ success: boole
       short_description: game.shortDescription,
       description: game.description,
       genres: game.genres,
-      categories: game.categories,
+      categories: game.isAdult && !(game.categories || []).some(c => c.toLowerCase().includes('adulto') || c.includes('18+'))
+        ? [...(game.categories || []), 'Adulto 18+']
+        : game.categories,
       release_year: game.releaseYear,
       release_date: game.releaseDate,
       developer: game.developer,
@@ -269,7 +277,9 @@ export async function upsertGameToSupabase(game: Game): Promise<{ success: boole
       download_links: filterOutRiotPixels(game.downloadLinks || []),
       system_requirements: game.systemRequirements,
       screenshots: game.screenshots,
-      tags: game.tags,
+      tags: game.isAdult && !(game.tags || []).some(t => t.toLowerCase().includes('adult') || t.includes('18+'))
+        ? [...(game.tags || []), 'Adulto 18+']
+        : game.tags,
       languages: game.languages,
       dlc_included: game.dlcIncluded,
       trailer_youtube_id: game.trailerYoutubeId,

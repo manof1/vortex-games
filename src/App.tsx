@@ -22,6 +22,7 @@ import { THEMATIC_LISTS, findThematicListBySlug } from './data/thematicLists';
 import { SearchX, Sparkles, Flame, Trophy, X, Star, Medal, Users, Eye, Download } from 'lucide-react';
 import { TOP_OPTIONS } from './components/Header';
 import { getCriticScores, getOverallRatingScore } from './utils/ratingUtils';
+import { isAdultGame } from './utils/adultUtils';
 import { 
   parseCurrentRoute, 
   findGameBySlug, 
@@ -168,6 +169,11 @@ const MainContent: React.FC = () => {
           if (!matchTitle && !matchGenre && !matchRepacker && !matchTags) return false;
         }
 
+        // Hide Adult +18 if requested
+        if (filters.hideAdult && isAdultGame(game)) {
+          return false;
+        }
+
         // Category filter
         if (filters.category !== 'Todos') {
           if (filters.category === 'PortsNativos') {
@@ -186,8 +192,10 @@ const MainContent: React.FC = () => {
           if (filters.category === '4FNet' && !game.repackInfo.repacker.toLowerCase().includes('4fnet') && !game.id.startsWith('4fnet-') && !game.categories.includes('4FNet') && game.sourceOrigin !== '4FNet') return false;
           if (filters.category === 'IggGames' && !game.repackInfo.repacker.toLowerCase().includes('igg-games') && !game.id.startsWith('igg-') && !game.categories.includes('IGG-Games') && game.sourceOrigin !== 'IGG-Games') return false;
           if (filters.category === 'RepackIgruha' && !game.repackInfo.repacker.toLowerCase().includes('igruha') && !game.id.startsWith('igruha-') && !game.categories.includes('RepackIgruha') && game.sourceOrigin !== 'Repack-Igruha') return false;
+          if (filters.category === 'RepackLab' && !game.repackInfo.repacker.toLowerCase().includes('repacklab') && !game.id.startsWith('repacklab-') && !game.categories.includes('RepackLab') && game.sourceOrigin !== 'RepackLab') return false;
+          if (filters.category === 'Adulto18' && !isAdultGame(game)) return false;
           if (filters.category === 'DosGames' && !game.repackInfo.repacker.toLowerCase().includes('dos.games') && !game.id.startsWith('dos-') && !game.categories.includes('DosGames') && game.sourceOrigin !== 'DosGames' && (game.platform || '').toLowerCase() !== 'ms-dos') return false;
-          if (filters.category === 'Lançamentos' && !game.categories.includes('Lançamentos') && game.releaseYear < 2024 && !game.id.startsWith('fg-') && !game.id.startsWith('dodi-') && !game.id.startsWith('bg-') && !game.id.startsWith('4fnet-') && !game.id.startsWith('igg-') && !game.id.startsWith('igruha-')) return false;
+          if (filters.category === 'Lançamentos' && !game.categories.includes('Lançamentos') && game.releaseYear < 2024 && !game.id.startsWith('fg-') && !game.id.startsWith('dodi-') && !game.id.startsWith('bg-') && !game.id.startsWith('4fnet-') && !game.id.startsWith('igg-') && !game.id.startsWith('igruha-') && !game.id.startsWith('repacklab-')) return false;
           if (filters.category === 'Mais Populares' && !game.isTrending && game.rating < 4.8) return false;
           if (filters.category === 'AAA' && !game.categories.includes('AAA')) return false;
           if (filters.category === 'Repacks Leves' && parseFloat(game.repackInfo.repackSize) > 20) return false;

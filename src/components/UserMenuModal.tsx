@@ -20,13 +20,17 @@ import {
   RefreshCw,
   Zap,
   Award,
-  FolderArchive
+  FolderArchive,
+  ShieldCheck,
+  Lock,
+  Calendar
 } from 'lucide-react';
 import { useGame } from '../context/GameContext';
 import { useLanguage } from '../context/LanguageContext';
 import { LibraryStatus, UserProfile } from '../types';
 import { sanitizeMagnetLink } from '../utils/magnetUtils';
 import { getGameCover, handleImageError } from '../utils/imageUtils';
+import { calculateAgeFromBirthDate } from '../utils/adultUtils';
 
 interface UserMenuModalProps {
   onClose: () => void;
@@ -52,7 +56,8 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({ onClose }) => {
     setIsAuthModalOpen,
     openAuthModal,
     syncToCloud,
-    getUserVote
+    getUserVote,
+    isAdultVerified
   } = useGame();
   const { language, setLanguage, supportedLanguages } = useLanguage();
 
@@ -66,6 +71,7 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({ onClose }) => {
   const [bioInput, setBioInput] = useState(userProfile.bio);
   const [favGenreInput, setFavGenreInput] = useState(userProfile.favoriteGenre);
   const [platformInput, setPlatformInput] = useState(userProfile.preferredPlatform);
+  const [birthDateInput, setBirthDateInput] = useState(userProfile.birthDate || '');
 
   // Available Avatar Seeds
   const avatarSeeds = ['GamerPro', 'CyberBox161', 'ShadowKnight', 'PixelWarrior', 'FitGirlFan', 'RetroMaster'];
@@ -185,12 +191,15 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({ onClose }) => {
 
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
+    const age = calculateAgeFromBirthDate(birthDateInput);
     updateUserProfile({
       name: nameInput.trim() || userProfile.name,
       tag: tagInput.trim() || userProfile.tag,
       bio: bioInput.trim(),
       favoriteGenre: favGenreInput,
-      preferredPlatform: platformInput
+      preferredPlatform: platformInput,
+      birthDate: birthDateInput.trim() || undefined,
+      isAdultVerified: age !== null && age >= 18
     });
     setIsEditingBio(false);
   };
@@ -421,6 +430,17 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({ onClose }) => {
                         <span className="text-[11px] px-2 py-0.5 rounded-md bg-purple-950/80 text-purple-300 border border-purple-800/40 font-medium">
                           🔥 Gênero Favorito: {userProfile.favoriteGenre}
                         </span>
+                        {isAdultVerified ? (
+                          <span className="text-[11px] px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 font-bold flex items-center gap-1">
+                            <ShieldCheck className="w-3 h-3" />
+                            <span>🔞 Verificado (+18)</span>
+                          </span>
+                        ) : (
+                          <span className="text-[11px] px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/40 font-bold flex items-center gap-1">
+                            <Lock className="w-3 h-3" />
+                            <span>Conteúdo +18 Bloqueado</span>
+                          </span>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -493,6 +513,23 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({ onClose }) => {
                           className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-cyan-500"
                         />
                       </div>
+                    </div>
+
+                    <div>
+                      <label className="flex items-center gap-1.5 text-xs font-bold text-slate-300 mb-1">
+                        <Calendar className="w-3.5 h-3.5 text-rose-400" />
+                        <span>Data de Nascimento (Verificação +18)</span>
+                      </label>
+                      <input
+                        type="date"
+                        max={new Date().toISOString().split('T')[0]}
+                        value={birthDateInput}
+                        onChange={e => setBirthDateInput(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-cyan-500"
+                      />
+                      <p className="text-[10px] text-slate-400 mt-1">
+                        Necessário ter 18 anos ou mais e estar conectado para remover o desfoque de títulos Adulto (+18).
+                      </p>
                     </div>
 
                     {/* Choose Avatar */}

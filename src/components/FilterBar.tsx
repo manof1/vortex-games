@@ -1,10 +1,10 @@
 import React from 'react';
-import { SlidersHorizontal, ArrowUpDown, X, Globe, Layers } from 'lucide-react';
+import { SlidersHorizontal, ArrowUpDown, X, Globe, Layers, EyeOff, Eye } from 'lucide-react';
 import { useGame } from '../context/GameContext';
 import { useLanguage } from '../context/LanguageContext';
 
 export const FilterBar: React.FC = () => {
-  const { filters, setFilters } = useGame();
+  const { filters, setFilters, isAdultVerified, adultBlurEnabled, setAdultBlurEnabled } = useGame();
   const { t, language, setLanguage, supportedLanguages } = useLanguage();
 
   const CATEGORIES = [
@@ -16,6 +16,8 @@ export const FilterBar: React.FC = () => {
     { id: '4FNet', label: '🌐 4FNet (Links Diretos)' },
     { id: 'IggGames', label: '🕹️ IGG-Games (MegaUp Direto)' },
     { id: 'RepackIgruha', label: '🧲 Repack-Igruha (Torrents)' },
+    { id: 'RepackLab', label: '🧪 RepackLab (Pré-Instalados / +18)' },
+    { id: 'Adulto18', label: '🔞 Conteúdo Adulto (+18)' },
     { id: 'DosGames', label: '👾 MS-DOS (dos.games)' },
     { id: 'Lançamentos', label: `🔥 ${t('filter.launches', 'Lançamentos')}` },
     { id: 'Mais Populares', label: `⭐ ${t('filter.popular', 'Mais Populares')}` },
@@ -41,6 +43,7 @@ export const FilterBar: React.FC = () => {
     filters.repacker !== 'Todos' || 
     filters.search !== '' ||
     filters.onlyPtBr ||
+    Boolean(filters.hideAdult) ||
     (filters.formatFilter && filters.formatFilter !== 'all');
 
   const clearFilters = () => {
@@ -52,6 +55,7 @@ export const FilterBar: React.FC = () => {
       search: '',
       yearRange: 'all',
       onlyPtBr: false,
+      hideAdult: false,
       sortBy: 'latest'
     }));
   };
@@ -90,16 +94,48 @@ export const FilterBar: React.FC = () => {
           );
         })}
 
-        {/* Clear filter indicator if active */}
-        {hasActiveFilters && (
+        {/* Adult Content Quick Filter & Discreet Blur */}
+        <div className="flex items-center gap-1.5 ml-auto shrink-0">
           <button
-            onClick={clearFilters}
-            className="flex items-center gap-1 text-xs text-rose-500 hover:text-rose-600 dark:text-rose-400 dark:hover:text-rose-300 transition-colors ml-auto py-1 font-bold cursor-pointer whitespace-nowrap shrink-0"
+            type="button"
+            onClick={() => setFilters(prev => ({ ...prev, hideAdult: !prev.hideAdult }))}
+            className={`px-2.5 py-1 rounded-xl text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1 border whitespace-nowrap ${
+              filters.hideAdult
+                ? 'bg-rose-600 text-white border-rose-400 shadow-sm'
+                : 'bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:text-rose-500'
+            }`}
+            title="Ocultar completamente jogos marcados como Adulto +18 da listagem"
           >
-            <X className="w-3.5 h-3.5" />
-            <span>{t('filter.clearFilters', 'Limpar Filtros')}</span>
+            <EyeOff className="w-3 h-3" />
+            <span>{filters.hideAdult ? 'Ocultando +18' : 'Ocultar +18'}</span>
           </button>
-        )}
+
+          {isAdultVerified && (
+            <button
+              type="button"
+              onClick={() => setAdultBlurEnabled(!adultBlurEnabled)}
+              className={`px-2.5 py-1 rounded-xl text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1 border whitespace-nowrap ${
+                adultBlurEnabled
+                  ? 'bg-fuchsia-600 text-white border-fuchsia-400 shadow-sm'
+                  : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+              }`}
+              title="Alternar desfoque discreto nas capas +18 mesmo estando verificado"
+            >
+              {adultBlurEnabled ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+              <span>{adultBlurEnabled ? 'Blur +18 Ativo' : '+18 Desbloqueado'}</span>
+            </button>
+          )}
+
+          {hasActiveFilters && (
+            <button
+              onClick={clearFilters}
+              className="flex items-center gap-1 text-xs text-rose-500 hover:text-rose-600 dark:text-rose-400 dark:hover:text-rose-300 transition-colors py-1 px-1 font-bold cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <X className="w-3.5 h-3.5" />
+              <span>{t('filter.clearFilters', 'Limpar Filtros')}</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Dropdown controls for categories, sorting, filters & language (single row on desktop) */}
@@ -193,6 +229,7 @@ export const FilterBar: React.FC = () => {
             <option value="4FNet" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">4FNet (Links Diretos)</option>
             <option value="IGG-Games" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">IGG-Games (MegaUp.net)</option>
             <option value="Repack-Igruha" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">Repack-Igruha (Torrents)</option>
+            <option value="RepackLab" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">RepackLab (Pré-Instalados)</option>
             <option value="dos.games" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">dos.games (MS-DOS Online)</option>
             <option value="ElAmigos" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">ElAmigos</option>
           </select>

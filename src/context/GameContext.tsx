@@ -26,6 +26,12 @@ import { sanitizeMagnetLink } from '../utils/magnetUtils';
 import { getGameCover, getGameBanner, DEFAULT_GAME_COVER, DEFAULT_GAME_BANNER } from '../utils/imageUtils';
 import { filterOutRiotPixels, isRiotPixelsLink } from '../utils/linkFilters';
 import { updateBrowserUrlForHome } from '../services/urlRoutingService';
+import {
+  AdultGateStatus,
+  calculateAgeFromBirthDate,
+  getAdultGateStatus,
+  isUserAdultVerified
+} from '../utils/adultUtils';
 
 interface GameContextType {
   games: Game[];
@@ -70,9 +76,13 @@ interface GameContextType {
   setAuthModalNotice: (notice: string) => void;
   openAuthModal: (mode?: 'login' | 'register', notice?: string) => void;
   login: (usernameOrEmail: string, password?: string) => boolean;
-  register: (name: string, email: string, password?: string) => boolean;
+  register: (name: string, email: string, password?: string, birthDate?: string) => boolean;
   logout: () => void;
   requireAuth: (notice?: string) => boolean;
+  isAdultVerified: boolean;
+  adultGateReason: AdultGateStatus;
+  adultBlurEnabled: boolean;
+  setAdultBlurEnabled: (enabled: boolean) => void;
   // Multi-Device Cloud Sync
   cloudSyncCode: string;
   syncToCloud: () => Promise<{ success: boolean; syncCode: string; message: string }>;
@@ -130,6 +140,7 @@ const DEFAULT_FILTERS: FilterState = {
   sortBy: 'latest',
   minRating: 0,
   onlyPtBr: false,
+  hideAdult: false,
   formatFilter: 'all',
   yearRange: 'all',
   platform: 'all'
@@ -857,11 +868,46 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   });
 
+  const [adultBlurEnabled, setAdultBlurEnabledState] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('vortex_adult_blur') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  const setAdultBlurEnabled = (enabled: boolean) => {
+    setAdultBlurEnabledState(enabled);
+    safeSetLocalStorage('vortex_adult_blur', enabled ? 'true' : 'false');
+  };
+
+  const isAdultVerified = isUserAdultVerified(isLoggedIn, userProfile);
+  const adultGateReason = getAdultGateStatus(isLoggedIn, userProfile);
+
   const updateUserProfile = (newAttrs: Partial<UserProfile>) => {
     setUserProfile(prev => {
-      const updated = { ...prev, ...newAttrs };
-      safeSetLocalStorage('vortex_user_profile', JSON.stringify(updated));
-      return updated;
+      const merged = { ...prev, ...newAttrs };
+      if (newAttrs.birthDate !== undefined) {
+        const age = calculateAgeFromBirthDate(newAttrs.birthDate);
+        merged.isAdultVerified = age !== null && age >= 18;
+      }
+      safeSetLocalStorage('vortex_user_profile', JSON.stringify(merged));
+      try {
+        const savedUsersRaw = localStorage.getItem('vortex_registered_accounts');
+        if (savedUsersRaw) {
+          const accounts: any[] = JSON.parse(savedUsersRaw);
+          if (Array.isArray(accounts)) {
+            const nextAccounts = accounts.map(acc =>
+              (acc.email && merged.email && acc.email.toLowerCase() === merged.email.toLowerCase()) ||
+              (acc.id && merged.id && acc.id === merged.id)
+                ? { ...acc, birthDate: merged.birthDate, isAdultVerified: merged.isAdultVerified, name: merged.name, tag: merged.tag }
+                : acc
+            );
+            safeSetLocalStorage('vortex_registered_accounts', JSON.stringify(nextAccounts));
+          }
+        }
+      } catch {}
+      return merged;
     });
   };
 
@@ -910,12 +956,15 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const userTag = found ? found.tag : `BR${Math.floor(10 + Math.random() * 89)}`;
     const userEmail = found?.email || (clean.includes('@') ? clean : (isManof ? 'manof1@gmail.com' : `${clean.toLowerCase()}@vortex.gg`));
     
+    const foundAge = calculateAgeFromBirthDate(found?.birthDate);
     const updatedProfile: UserProfile = {
       ...userProfile,
       id: found?.id || (isManof ? 'usr-manof1-creator' : `usr-${Date.now()}`),
       name: userName,
       email: userEmail,
       tag: userTag,
+      birthDate: found?.birthDate || undefined,
+      isAdultVerified: foundAge !== null ? foundAge >= 18 : Boolean(found?.isAdultVerified),
       joinedDate: found?.joinedDate || (isManof ? 'Criador do BOX161 TORRENT' : 'Membro Ativo'),
       totalDownloads: userProfile.totalDownloads || 0
     };
@@ -933,16 +982,22 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return true;
   };
 
-  const register = (name: string, email: string, _password?: string) => {
+  const register = (name: string, email: string, _password?: string, birthDate?: string) => {
     const cleanName = name.trim();
     const cleanEmail = email.trim();
+    const cleanBirthDate = (birthDate || '').trim();
     if (!cleanName) return false;
+
+    const age = calculateAgeFromBirthDate(cleanBirthDate);
+    const verifiedAdult = age !== null && age >= 18;
 
     const newAccount = {
       id: `usr-${Date.now()}`,
       name: cleanName,
       email: cleanEmail || `${cleanName.toLowerCase().replace(/\s+/g, '')}@vortex.gg`,
       tag: `BR${Math.floor(10 + Math.random() * 89)}`,
+      birthDate: cleanBirthDate || undefined,
+      isAdultVerified: verifiedAdult,
       joinedDate: 'Hoje',
       preferredPlatform: 'PC' as const,
       avatar: `https://api.dicebear.com/7.x/bottts/svg?seed=${cleanName}`
@@ -1522,6 +1577,10 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         register,
         logout,
         requireAuth,
+        isAdultVerified,
+        adultGateReason,
+        adultBlurEnabled,
+        setAdultBlurEnabled,
         cloudSyncCode,
         syncToCloud,
         restoreFromCloudCode,
