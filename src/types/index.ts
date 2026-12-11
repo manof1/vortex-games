@@ -1,15 +1,15 @@
 export interface DownloadLink {
   id: string;
   type: 'magnet' | 'torrent' | 'direct' | 'mirror' | 'pkg' | 'pt_br_patch';
-  format?: 'torrent' | 'pkg' | 'direct' | 'magnet' | 'pt_br_patch' | 'iso' | 'rom' | 'nsp' | 'xci' | 'bin/cue' | 'dos_play' | 'dos_zip';
-  platform?: 'PC' | 'MS-DOS' | 'PS4' | 'PS3' | 'PS5' | 'PS1' | 'PS2' | 'PSP' | 'PS Vita' | 'Switch' | 'Nintendo Switch' | 'N64' | 'GBA' | 'GameCube' | 'Wii' | 'Emulador';
+  format?: 'torrent' | 'pkg' | 'direct' | 'magnet' | 'pt_br_patch' | 'iso' | 'rom' | 'nsp' | 'xci' | 'nsz' | 'cia' | 'chd' | 'rvz' | 'cdi' | 'wad' | 'bin/cue' | 'dos_play' | 'dos_zip';
+  platform?: 'PC' | 'MS-DOS' | 'PS4' | 'PS3' | 'PS5' | 'PS1' | 'PS2' | 'PSP' | 'PS Vita' | 'Switch' | 'Nintendo Switch' | 'Nintendo 3DS' | 'N64' | 'GBA' | 'SNES' | 'NDS' | 'GameCube' | 'Wii' | 'Dreamcast' | 'Emulador';
   label: string;
   url: string;
   seeders?: number;
   leechers?: number;
   size: string;
   hostName?: string;
-  titleId?: string; // Ex: CUSA-34388, BLES-01807 (TheZukoStore/Tapochek)
+  titleId?: string; // Ex: CUSA-34388, BLES-01807 (Console / Tapochek)
   firmware?: string; // Ex: FW 5.05 - 11.00 ou RPCS3 / ShadPS4
   isPtBrAudio?: boolean; // Dublado em Português
   isPtBrSubs?: boolean; // Legendado em Português
@@ -160,11 +160,11 @@ export interface Game {
   languages?: string[];
   hasPtBrAudio?: boolean; // Dublado em Português do Brasil
   hasPtBrSubs?: boolean; // Legendado em Português do Brasil
-  hasPkgFormat?: boolean; // Possui versão instalável PKG (TheZukoStore/PlayStation)
+  hasPkgFormat?: boolean; // Possui versão instalável PKG (PlayStation)
   hasPcTorrent?: boolean; // Possui versão Torrent PC (FitGirl/Tapochek)
-  titleId?: string; // Ex: CUSA-34388 (ZukoStore CUSA ID)
-  sourceOrigin?: 'TheZukoStore' | 'Tapochek.net' | 'FitGirl' | 'Scene' | 'Multi-Tracker' | '4FNet' | 'BrotherGame' | 'IGG-Games' | 'DosGames' | 'Repack-Igruha' | 'RepackLab';
-  originalTrackerUrl?: string; // Link da fonte original (Tapochek / ZukoStore)
+  titleId?: string; // Ex: CUSA-34388 (PlayStation Title ID)
+  sourceOrigin?: 'Tapochek.net' | 'FitGirl' | 'Scene' | 'Multi-Tracker' | '4FNet' | 'BrotherGame' | 'IGG-Games' | 'DosGames' | 'Repack-Igruha' | 'RepackLab' | 'NoPayStation' | 'hShop' | 'InternetArchive' | 'CDRomance' | 'RomsLab';
+  originalTrackerUrl?: string; // Link da fonte original (Tapochek / Console Archive)
   cheats?: GameCheat[]; // Códigos e cheats puxados do GameFAQs/WeMod/API
   mods?: GameMod[]; // Mods populares do Nexus Mods (https://www.nexusmods.com/)
   gamefaqsCheatsUrl?: string; // Link direto para a página de cheats do GameFAQs

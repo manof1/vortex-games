@@ -65,7 +65,13 @@ function sanitizeSlimLinks(rawLinks: any): any[] {
     if (
       urlStr.includes('riotpixels.com') ||
       labelStr.includes('riotpixels') ||
-      hostStr.includes('riotpixels')
+      hostStr.includes('riotpixels') ||
+      urlStr.includes('thezukostore') ||
+      urlStr.includes('zukostore') ||
+      labelStr.includes('thezukostore') ||
+      labelStr.includes('zukostore') ||
+      hostStr.includes('thezukostore') ||
+      hostStr.includes('zukostore')
     ) {
       continue;
     }
@@ -147,10 +153,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     const rows = Array.isArray(data) ? data : [];
-    const slimGames = rows.map((row: any) => ({
-      ...row,
-      download_links: sanitizeSlimLinks(row.download_links)
-    }));
+    const slimGames = rows
+      .filter((row: any) => !/^zuko-(ps[1-5]|psp|vita)-/i.test(String(row?.id || '')))
+      .map((row: any) => ({
+        ...row,
+        download_links: sanitizeSlimLinks(row.download_links)
+      }));
 
     res.status(200).json({
       games: slimGames,

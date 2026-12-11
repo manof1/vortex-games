@@ -91,6 +91,9 @@ export async function processSingleConsoleGame(
   customPlatform?: string
 ): Promise<AutoConsolePostResult> {
   const rawInput = input.trim();
+  if (/thezukostore|zukostore/i.test(rawInput)) {
+    throw new Error('Fonte TheZukoStore bloqueada permanentemente por excesso de anúncios.');
+  }
   const detectedPlat = customPlatform || detectConsolePlatformFromQuery(rawInput, 'PS2');
   const cleanInfo = extractCleanGameTitle(rawInput);
   const cleanTitle = cleanInfo.primaryClean || cleanInfo.simplifiedClean || cleanGameTitle(rawInput);
@@ -175,7 +178,7 @@ export async function processSingleConsoleGame(
       firmware: scrapedRes?.firmware || `${finalPlatform} CFW / Emulador`,
       isPtBrAudio: isDublado,
       isPtBrSubs: isLegendado,
-      hostName: rawInput.includes('dlpsgame') ? 'DLPSGame' : rawInput.includes('thezuko') ? 'TheZukoStore' : 'RomsPure Archive'
+      hostName: rawInput.includes('dlpsgame') ? 'DLPSGame' : 'RomsPure Archive'
     }
   ];
 

@@ -1605,7 +1605,7 @@ export const SUPABASE_SYNCED_GAMES: Game[] = [
     "slug": "the-last-of-us-part-1-deluxe-pkg-cusa",
     "coverUrl": "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/1888930/library_600x900.jpg",
     "bannerUrl": "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/1888930/header.jpg",
-    "shortDescription": "Reviva a inesquecível jornada de Joel e Ellie. Versão com dados originais TheZukoStore (PKG) e Torrent PC (Tapochek.net) com dublagem consagrada em PT-BR.",
+    "shortDescription": "Reviva a inesquecível jornada de Joel e Ellie. Versão Torrent PC (Tapochek.net) com dublagem consagrada em PT-BR.",
     "description": "Em uma civilização devastada onde infectados e sobreviventes implacáveis estão à solta, o protagonista cansado da vida Joel é contratado para tirar uma garota de 14 anos, Ellie, de uma zona de quarentena militar.",
     "genres": [
       "Ação",
@@ -1621,7 +1621,7 @@ export const SUPABASE_SYNCED_GAMES: Game[] = [
     "developer": "Naughty Dog LLC",
     "publisher": "PlayStation Publishing LLC",
     "repackInfo": {
-      "repacker": "TheZukoStore & Tapochek Tracker",
+      "repacker": "Tapochek Tracker",
       "version": "v1.0 + DLCs",
       "repackSize": "68.5 GB",
       "originalSize": "79.0 GB",
@@ -1629,42 +1629,20 @@ export const SUPABASE_SYNCED_GAMES: Game[] = [
       "crackGroup": "DODI"
     },
     "titleId": "CUSA-30477",
-    "sourceOrigin": "TheZukoStore",
-    "hasPkgFormat": true,
+    "sourceOrigin": "Tapochek.net",
+    "hasPkgFormat": false,
     "hasPcTorrent": true,
     "hasPtBrAudio": true,
     "hasPtBrSubs": true,
     "downloadLinks": [
       {
         "id": "dl-tlou-torrent",
-        "url": "magnet:?xt=urn:btih:a6a2ae6f08bfa9a9db5ade612d0774b185782b11&dn=The%20Last%20of%20Us%20Part%20I%20-%20Digital%20Deluxe%20%5BTheZukoStore%20%26%20Tapochek%20Tracker%5D&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce&tr=udp%3A%2F%2Fopen.stealth.si%3A80%2Fannounce&tr=udp%3A%2F%2Ftracker.torrent.eu.org%3A451%2Fannounce&tr=udp%3A%2F%2Ftracker.openbittorrent.com%3A80%2Fannounce&tr=udp%3A%2F%2Fopentracker.i2p.rocks%3A6969%2Fannounce",
+        "url": "magnet:?xt=urn:btih:a6a2ae6f08bfa9a9db5ade612d0774b185782b11&dn=The%20Last%20of%20Us%20Part%20I%20-%20Digital%20Deluxe%20%5BTapochek%20Tracker%5D&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce&tr=udp%3A%2F%2Fopen.stealth.si%3A80%2Fannounce&tr=udp%3A%2F%2Ftracker.torrent.eu.org%3A451%2Fannounce&tr=udp%3A%2F%2Ftracker.openbittorrent.com%3A80%2Fannounce&tr=udp%3A%2F%2Fopentracker.i2p.rocks%3A6969%2Fannounce",
         "size": "68.5 GB",
         "type": "magnet",
         "label": "Torrent PC Original (Tracker Tapochek.net)",
         "format": "torrent",
         "seeders": 6420,
-        "platform": "PC",
-        "isPtBrAudio": true
-      },
-      {
-        "id": "dl-tlou-pkg",
-        "url": "https://thezukostore.com",
-        "size": "64.2 GB",
-        "type": "pkg",
-        "label": "Arquivo PKG Console (TheZukoStore CUSA-30477)",
-        "format": "pkg",
-        "titleId": "CUSA-30477",
-        "firmware": "FW 5.05 - 11.00",
-        "platform": "PS4",
-        "isPtBrAudio": true
-      },
-      {
-        "id": "dl-tlou-patch-ptbr",
-        "url": "https://thezukostore.com",
-        "size": "3.4 GB",
-        "type": "pt_br_patch",
-        "label": "Pacote Oficial de Dublagem PT-BR (Áudio Brasileiro)",
-        "format": "pt_br_patch",
         "platform": "PC",
         "isPtBrAudio": true
       }

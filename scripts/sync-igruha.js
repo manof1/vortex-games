@@ -288,8 +288,11 @@ async function hydratePostRow(enUrl, existingIds, existingSlugs) {
     : 'https://images.unsplash.com/photo-1550745165-9bc0b252726f?auto=format&fit=crop&w=800&q=80';
 
   const metaDesc = decodeHtml(html.match(/<meta[^>]+name="description"[^>]+content="([^"]+)"/i)?.[1] || '');
-  const fullTextBlock = html.match(/<div class="full-text">([\s\S]*?)<\/div>/i)?.[1] || '';
-  const cleanFullText = decodeHtml(fullTextBlock.replace(/<[^>]+>/g, ' '));
+  const fullTextBlock = html.match(/<div class="full-text[^"]*">([\s\S]*?)<\/div>/i)?.[1] || '';
+  const cleanFullText = decodeHtml(fullTextBlock.replace(/<[^>]+>/g, ' '))
+    .replace(/So,?\s*hurry up and download[^.]+TorrentIgruha\.?/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 
   const releaseStr = decodeHtml(html.match(/Release date:\s*([^<\n]+)/i)?.[1] || '');
   const yearMatch = releaseStr.match(/\b(19\d{2}|20\d{2})\b/);
@@ -301,26 +304,50 @@ async function hydratePostRow(enUrl, existingIds, existingSlugs) {
   const razmerRaw = decodeHtml(html.match(/<div class="razmerep">([\s\S]*?)<\/div>/i)?.[1] || '');
   const pageSizeMatch = razmerRaw.match(/Size:\s*([0-9.,]+\s*(?:GB|MB))/i);
   const sizeLabel = pageSizeMatch?.[1]?.toUpperCase() || magnetInfo.torrentSize;
-  const repackMode = razmerRaw.includes('|') ? razmerRaw.split('|').slice(1).join('•').trim() : 'Repack / Portable';
+
+  const inferredType =
+    /\/gog\/|\bgog\b/i.test(`${speedbarBlock} ${razmerRaw}`)
+      ? 'gog'
+      : /\/bez-ustanovki\/|\bportable\b/i.test(`${speedbarBlock} ${razmerRaw}`)
+      ? 'portable'
+      : 'repack';
+
+  const typeLabelMap = {
+    repack: 'Repack Igruha [PC]',
+    portable: 'Portable [PC]',
+    gog: 'GOG DRM-Free [PC]'
+  };
+  const typeCategoryMap = {
+    repack: ['RepackIgruha', 'Repacks', 'Lançamentos'],
+    portable: ['RepackIgruha', 'Portable', 'Lançamentos'],
+    gog: ['RepackIgruha', 'GOG', 'Lançamentos']
+  };
+  const repackMode = razmerRaw.includes('|')
+    ? `${typeLabelMap[inferredType]} • ${razmerRaw.split('|').slice(1).join(' ').trim()}`
+    : typeLabelMap[inferredType];
 
   const sysOs = decodeHtml(html.match(/OS:\s*([^<\n]+)/i)?.[1] || 'Windows 10/11 (64-bit)');
   const sysCpu = decodeHtml(html.match(/Processor:\s*([^<\n]+)/i)?.[1] || 'Intel Core i5 / AMD Ryzen 5');
   const sysRam = decodeHtml(html.match(/Memory:\s*([^<\n]+)/i)?.[1] || '8 GB RAM');
   const sysGpu = decodeHtml(html.match(/Graphics:\s*([^<\n]+)/i)?.[1] || 'NVIDIA GTX 1060 / RX 580');
 
-  const shots = [...new Set(
-    [...html.matchAll(/https:\/\/repack-igruha\.net\/uploads\/posts\/[^"'\s<>]+(?:screenshot|ss_)[^"'\s<>]+/gi)].map(
-      m => m[0]
-    )
-  )].slice(0, 6);
+  const ssBlock = html.match(/<div class="item-screenstop">([\s\S]*?)(?:<div class="sect|<div id="dle-comments|$)/i)?.[1] || '';
+  const highslideShots = ssBlock
+    ? [...ssBlock.matchAll(/<a[^>]+href="(https:\/\/repack-igruha\.net\/uploads\/posts\/[^"]+)"[^>]*class="highslide"/gi)]
+        .map(m => m[1].replace(/\|--.*$/, '').trim())
+        .filter(u => u && !u.includes('/thumbs/'))
+    : [];
+  const shots = [...new Set(highslideShots)].slice(0, 6);
+  const trailerYoutubeId =
+    html.match(/<div class="youtube"[^>]+id="([A-Za-z0-9_-]{8,15})"/i)?.[1] || null;
 
   const uniqueSlug = ensureUniqueSlug(`${baseSlug}-igruha`, existingSlugs);
   existingIds.add(gameId);
 
   const description =
+    (cleanFullText.length >= 40 ? cleanFullText.slice(0, 520) : '') ||
     metaDesc ||
-    cleanFullText.slice(0, 420) ||
-    `${title} — versão completa para PC disponível via Repack-Igruha com link Magnet e arquivo .torrent direto.`;
+    `${title} — versão ${typeLabelMap[inferredType]} para PC disponível via Repack-Igruha com link Magnet e arquivo .torrent direto.`;
 
   return {
     status: 'ok',
@@ -333,24 +360,24 @@ async function hydratePostRow(enUrl, existingIds, existingSlugs) {
       short_description: description.slice(0, 180) + (description.length > 180 ? '...' : ''),
       description,
       genres,
-      categories: ['RepackIgruha', 'Lançamentos'],
+      categories: typeCategoryMap[inferredType],
       release_year: releaseYear,
       release_date: releaseStr || String(releaseYear),
       developer,
       publisher,
       repacker: 'Repack-Igruha',
-      version: repackMode.slice(0, 48) || 'Completa [PC]',
+      version: repackMode.slice(0, 60) || typeLabelMap[inferredType],
       repack_size: sizeLabel,
       original_size: magnetInfo.torrentSize !== 'N/A' ? magnetInfo.torrentSize : sizeLabel,
-      crack_status: 'Crackeado / DRM-Free',
-      crack_group: 'Repack-Igruha',
+      crack_status: inferredType === 'gog' ? 'DRM-Free (GOG)' : 'Crackeado / DRM-Free',
+      crack_group: inferredType === 'gog' ? 'GOG' : 'Repack-Igruha',
       download_links: [
         {
           id: `dl-igruha-magnet-${postId}`,
           type: 'magnet',
           format: 'torrent',
           platform: 'PC',
-          label: `Magnet Link Direto (${repackMode || 'Repack-Igruha'})`,
+          label: `Magnet Link Direto (${typeLabelMap[inferredType]})`,
           url: magnetInfo.magnetUrl,
           size: sizeLabel,
           hostName: 'Magnet Torrent',
@@ -362,7 +389,7 @@ async function hydratePostRow(enUrl, existingIds, existingSlugs) {
           type: 'torrent',
           format: 'torrent',
           platform: 'PC',
-          label: 'Baixar Arquivo .torrent Direto (Repack-Igruha)',
+          label: `Baixar Arquivo .torrent Direto (${typeLabelMap[inferredType]})`,
           url: torrentFileUrl,
           size: sizeLabel,
           hostName: 'repack-igruha.net'
@@ -387,9 +414,10 @@ async function hydratePostRow(enUrl, existingIds, existingSlugs) {
         }
       },
       screenshots: shots.length > 0 ? shots : [coverUrl],
+      trailer_youtube_id: trailerYoutubeId,
       rating: 0,
       total_votes: 0,
-      tags: ['Repack-Igruha', 'Torrent PC', 'Magnet', ...genres.slice(0, 2)],
+      tags: ['Repack-Igruha', inferredType.toUpperCase(), 'Torrent PC', 'Magnet', ...genres.slice(0, 2)],
       downloads_count: 0,
       views_count: 0,
       has_pt_br_audio: false,
@@ -442,7 +470,7 @@ async function main() {
 
   for (let p = startPage; p < startPage + pagesCount; p++) {
     let pageUrl = p === 1 ? 'https://repack-igruha.net/en/' : `https://repack-igruha.net/en/page/${p}/`;
-    if (filterType === 'igruha') {
+    if (filterType === 'igruha' || filterType === 'repack') {
       pageUrl = p === 1 ? 'https://repack-igruha.net/en/repack-ot-igruha/' : `https://repack-igruha.net/en/repack-ot-igruha/page/${p}/`;
     } else if (filterType === 'portable') {
       pageUrl = p === 1 ? 'https://repack-igruha.net/en/bez-ustanovki/' : `https://repack-igruha.net/en/bez-ustanovki/page/${p}/`;

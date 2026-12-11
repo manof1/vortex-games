@@ -16,7 +16,14 @@ export const FilterBar: React.FC = () => {
     { id: '4FNet', label: '🌐 4FNet (Links Diretos)' },
     { id: 'IggGames', label: '🕹️ IGG-Games (MegaUp Direto)' },
     { id: 'RepackIgruha', label: '🧲 Repack-Igruha (Torrents)' },
+    { id: 'IgruhaPortable', label: '🎒 Portable (Sem Instalar)' },
+    { id: 'IgruhaGOG', label: '💿 GOG DRM-Free (Torrents)' },
     { id: 'RepackLab', label: '🧪 RepackLab (Pré-Instalados / +18)' },
+    { id: 'NoPayStation', label: '🎮 NoPayStation (PS1/PS3/PSP/Vita PKG)' },
+    { id: 'hShop', label: '📱 hShop (Nintendo 3DS .CIA)' },
+    { id: 'InternetArchive', label: '🏛️ Internet Archive (ISO/CHD/RVZ)' },
+    { id: 'CDRomance', label: '🌐 CDRomance (Traduções & Hacks)' },
+    { id: 'RomsLab', label: '🕹️ RomsLab (Switch NSP/XCI)' },
     { id: 'Adulto18', label: '🔞 Conteúdo Adulto (+18)' },
     { id: 'DosGames', label: '👾 MS-DOS (dos.games)' },
     { id: 'Lançamentos', label: `🔥 ${t('filter.launches', 'Lançamentos')}` },
@@ -63,8 +70,8 @@ export const FilterBar: React.FC = () => {
   const PLATFORMS = [
     { id: 'all' as const, label: 'Todas as Plataformas', icon: '🌐' },
     { id: 'pc' as const, label: 'PC Windows (Torrents)', icon: '🖥️' },
-    { id: 'playstation' as const, label: 'PlayStation (PS4, PS3, PS2, PS1)', icon: '🎮' },
-    { id: 'nintendo' as const, label: 'Nintendo (Switch, N64, GBA)', icon: '🕹️' },
+    { id: 'playstation' as const, label: 'PlayStation (PS4, PS3, PS2, PS1, PSP, Vita)', icon: '🎮' },
+    { id: 'nintendo' as const, label: 'Nintendo (Switch, 3DS, Wii, GC, N64, GBA)', icon: '🕹️' },
     { id: 'retro' as const, label: 'Retrô & Clássicos', icon: '👾' },
   ];
 
@@ -222,7 +229,6 @@ export const FilterBar: React.FC = () => {
           >
             <option value="Todos" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">{t('filter.allGroups', 'Todos os Grupos')}</option>
             <option value="FitGirl Repack" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">FitGirl Repack</option>
-            <option value="TheZukoStore" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">TheZukoStore (PKG/PS)</option>
             <option value="Tapochek" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">Tapochek.net Tracker</option>
             <option value="DODI Repack" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">DODI Repack</option>
             <option value="Brother Game" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">Brother Game</option>
@@ -230,6 +236,11 @@ export const FilterBar: React.FC = () => {
             <option value="IGG-Games" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">IGG-Games (MegaUp.net)</option>
             <option value="Repack-Igruha" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">Repack-Igruha (Torrents)</option>
             <option value="RepackLab" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">RepackLab (Pré-Instalados)</option>
+            <option value="NoPayStation" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">NoPayStation (PSN PKG)</option>
+            <option value="hShop" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">hShop (Nintendo 3DS)</option>
+            <option value="Internet Archive" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">Internet Archive (Redump/ISO)</option>
+            <option value="CDRomance" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">CDRomance (Traduções/Hacks)</option>
+            <option value="RomsLab" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">RomsLab (Switch NSP/XCI)</option>
             <option value="dos.games" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">dos.games (MS-DOS Online)</option>
             <option value="ElAmigos" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">ElAmigos</option>
           </select>

@@ -12,6 +12,9 @@ export async function scanSourceUrl(url: string, game: Game): Promise<SourceScan
   if (!cleanUrl) {
     throw new Error('URL da fonte é obrigatória para a varredura.');
   }
+  if (/thezukostore|zukostore/i.test(cleanUrl)) {
+    throw new Error('Fonte TheZukoStore bloqueada permanentemente por excesso de anúncios.');
+  }
 
   let domain = 'web';
   try {

@@ -205,7 +205,7 @@ export const ConsoleAutomationHubTab: React.FC<ConsoleAutomationHubTabProps> = (
               <Disc className="w-3.5 h-3.5" /> 1. Arquivo
             </span>
             <p className="text-[10px] text-slate-400 leading-tight">
-              RomsPure, DLPSGame &amp; ZukoStore (ISO, PKG, CHD)
+              RomsPure &amp; DLPSGame (ISO, PKG, CHD)
             </p>
           </div>
 

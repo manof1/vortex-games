@@ -276,6 +276,15 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
     repackerName.includes('DODI') ||
     repackerName.includes('Igruha') ||
     cleanDownloadLinks.some(l => l.type === 'magnet' || l.type === 'torrent' || l.format === 'torrent');
+  const isPortableRelease =
+    (game.categories || []).some(c => c.toLowerCase() === 'portable') ||
+    (game.tags || []).some(t => t.toLowerCase() === 'portable') ||
+    (game.repackInfo?.version || '').toLowerCase().includes('portable');
+  const isGogRelease =
+    (game.categories || []).some(c => c.toLowerCase() === 'gog') ||
+    (game.tags || []).some(t => t.toLowerCase() === 'gog') ||
+    (game.repackInfo?.crackGroup || '').toLowerCase() === 'gog' ||
+    (game.repackInfo?.version || '').toLowerCase().includes('gog');
 
   const critic = getCriticScores(game);
   const metaBadge = getMetacriticBadgeColor(critic.metacritic);
@@ -1501,7 +1510,7 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
                         </div>
                       ))}
 
-                    {/* BUTTON 2: ARQUIVO PKG (PLAYSTATION / DLPSGAME / THEZUKOSTORE) */}
+                    {/* BUTTON 2: ARQUIVO PKG (PLAYSTATION / DLPSGAME) */}
                     {(selectedPlatformTab === 'ALL' || selectedPlatformTab === 'PLAYSTATION') &&
                       cleanDownloadLinks.filter(l => l.type === 'pkg' || l.format === 'pkg').map(link => (
                       <div 
@@ -2060,6 +2069,10 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
                         ? 'Passo a Passo para Consoles e Emuladores'
                         : isPortRelease
                         ? 'Passo a Passo para Port Nativo PC'
+                        : isPortableRelease
+                        ? 'Passo a Passo — Versão Portable (Sem Instalar)'
+                        : isGogRelease
+                        ? 'Passo a Passo — Edição GOG DRM-Free (Instalador Oficial)'
                         : isDirectRelease && !isTorrentRepack
                         ? `Passo a Passo via Download Direto${hasMegaUpLink ? ' (MegaUp.net)' : ''}`
                         : 'Passo a Passo de Instalação via Torrent / Repack'}
@@ -2110,6 +2123,36 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
                     </li>
                     <li>
                       <strong className="text-white">04. Controles e Resolução:</strong> Conecte seu controle Xbox/PlayStation antes de abrir o jogo para reconhecimento automático em 60 FPS ou configure no menu inicial.
+                    </li>
+                  </ol>
+                ) : isPortableRelease ? (
+                  <ol className="space-y-3 text-xs sm:text-sm text-slate-300 leading-relaxed">
+                    <li>
+                      <strong className="text-white">01. Baixe a pasta completa:</strong> Use o <strong className="text-white">qBittorrent</strong> (Magnet ou arquivo <span className="font-mono text-slate-200">.torrent</span>) para baixar a pasta pré-instalada — não há processo pesado de descompactação via Setup.exe.
+                    </li>
+                    <li>
+                      <strong className="text-white">02. Extraia se vier em .rar/.zip:</strong> Caso o torrent contenha um arquivo compactado (<span className="font-mono text-slate-200">.rar / .zip / .7z</span>), extraia com WinRAR ou 7-Zip para uma pasta curta sem acentos (ex: <span className="font-mono text-cyan-300">C:\Jogos\{game.slug}</span>).
+                    </li>
+                    <li>
+                      <strong className="text-white">03. Proteção do Windows Defender:</strong> Adicione a pasta extraída às exclusões do Windows Defender antes da primeira abertura para que arquivos de proteção (<span className="font-mono text-slate-200">.dll / .exe</span>) não sejam movidos para a quarentena.
+                    </li>
+                    <li>
+                      <strong className="text-white">04. Execute direto da pasta:</strong> Clique com o botão direito no executável principal do jogo (<span className="font-mono text-slate-200">.exe</span>) e selecione <strong className="text-white">Executar como Administrador</strong>. O jogo abre pronto para jogar!
+                    </li>
+                  </ol>
+                ) : isGogRelease ? (
+                  <ol className="space-y-3 text-xs sm:text-sm text-slate-300 leading-relaxed">
+                    <li>
+                      <strong className="text-white">01. Edição oficial livre de DRM (GOG):</strong> Baixe os arquivos pelo <strong className="text-white">qBittorrent</strong>. Lançamentos GOG não possuem Denuvo nem necessidade de copiar crack manual.
+                    </li>
+                    <li>
+                      <strong className="text-white">02. Execute o instalador oficial GOG:</strong> Abra o arquivo <span className="font-mono text-emerald-300">setup_*.exe</span> da pasta baixada, escolha o idioma desejado e selecione um diretório simples (ex: <span className="font-mono text-cyan-300">C:\Games\{game.slug}</span>).
+                    </li>
+                    <li>
+                      <strong className="text-white">03. Instale DLCs e Bônus (se inclusos):</strong> Caso o torrent acompanhe instaladores adicionais de DLCs, Patch ou Soundtrack na subpasta, execute-os logo após concluir o instalador base.
+                    </li>
+                    <li>
+                      <strong className="text-white">04. Jogue sem restrições:</strong> Inicie pelo atalho criado na Área de Trabalho. Você pode fazer backup ou mover a pasta livremente sem depender de launcher externo.
                     </li>
                   </ol>
                 ) : isDirectRelease && !isTorrentRepack ? (

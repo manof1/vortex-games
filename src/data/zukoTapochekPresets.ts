@@ -7,7 +7,7 @@ export const ZUKO_TAPOCHEK_PRESETS: Game[] = [
     "slug": "the-last-of-us-part-1-deluxe-pkg-cusa",
     "coverUrl": "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/1888930/library_600x900.jpg",
     "bannerUrl": "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/1888930/header.jpg",
-    "shortDescription": "Reviva a inesquecível jornada de Joel e Ellie. Versão com dados originais TheZukoStore (PKG) e Torrent PC (Tapochek.net) com dublagem consagrada em PT-BR.",
+    "shortDescription": "Reviva a inesquecível jornada de Joel e Ellie. Versão Torrent PC (Tapochek.net) com dublagem consagrada em PT-BR.",
     "description": "Em uma civilização devastada onde infectados e sobreviventes implacáveis estão à solta, o protagonista cansado da vida Joel é contratado para tirar uma garota de 14 anos, Ellie, de uma zona de quarentena militar. No entanto, o que começa como um pequeno trabalho logo se transforma em uma jornada brutal pelos EUA.",
     "genres": [
       "Ação",
@@ -26,7 +26,7 @@ export const ZUKO_TAPOCHEK_PRESETS: Game[] = [
     "developer": "Naughty Dog LLC",
     "publisher": "PlayStation Publishing LLC",
     "repackInfo": {
-      "repacker": "TheZukoStore & Tapochek Tracker",
+      "repacker": "Tapochek Tracker",
       "version": "v1.1.3 + Left Behind DLC + Modo Speedrun",
       "repackSize": "68.5 GB",
       "originalSize": "79.0 GB",
@@ -47,32 +47,6 @@ export const ZUKO_TAPOCHEK_PRESETS: Game[] = [
         "isPtBrAudio": true,
         "isPtBrSubs": true,
         "hostName": "Tapochek.net"
-      },
-      {
-        "id": "dl-tlou-pkg",
-        "type": "pkg",
-        "format": "pkg",
-        "platform": "PS4",
-        "label": "Arquivo PKG Console (TheZukoStore Oficial CUSA-30477)",
-        "url": "https://thezukostore.com",
-        "size": "64.2 GB",
-        "titleId": "CUSA-30477",
-        "firmware": "FW 5.05 - 11.00 (Backport Testado)",
-        "isPtBrAudio": true,
-        "isPtBrSubs": true,
-        "hostName": "TheZukoStore"
-      },
-      {
-        "id": "dl-tlou-patch-ptbr",
-        "type": "pt_br_patch",
-        "format": "pt_br_patch",
-        "platform": "PC",
-        "label": "Pacote Oficial de Dublagem PT-BR (Áudio Brasileiro Naughty Dog)",
-        "url": "https://thezukostore.com",
-        "size": "3.4 GB",
-        "isPtBrAudio": true,
-        "isPtBrSubs": true,
-        "hostName": "ZukoStore Dublagens"
       }
     ],
     "systemRequirements": {
@@ -103,10 +77,8 @@ export const ZUKO_TAPOCHEK_PRESETS: Game[] = [
     "tags": [
       "The Last of Us",
       "CUSA-30477",
-      "TheZukoStore",
       "Tapochek",
       "Dublado PT-BR",
-      "PKG",
       "Naughty Dog"
     ],
     "downloadsCount": 0,
@@ -116,11 +88,11 @@ export const ZUKO_TAPOCHEK_PRESETS: Game[] = [
     "isTrending": true,
     "hasPtBrAudio": true,
     "hasPtBrSubs": true,
-    "hasPkgFormat": true,
+    "hasPkgFormat": false,
     "hasPcTorrent": true,
     "titleId": "CUSA-30477",
-    "sourceOrigin": "TheZukoStore",
-    "originalTrackerUrl": "https://thezukostore.com",
+    "sourceOrigin": "Tapochek.net",
+    "originalTrackerUrl": "https://tapochek.net",
     "dlcIncluded": [
       "Left Behind Prequel Chapter",
       "D-Shot Pistol Skin",
@@ -160,7 +132,7 @@ export const ZUKO_TAPOCHEK_PRESETS: Game[] = [
     "developer": "Sucker Punch Productions / Nixxes Software",
     "publisher": "PlayStation Publishing LLC",
     "repackInfo": {
-      "repacker": "TheZukoStore / Tapochek Team",
+      "repacker": "Tapochek Team",
       "version": "v1053.4.0520.1917 + Iki Island + Legends Co-op",
       "repackSize": "52.3 GB",
       "originalSize": "75.0 GB",
@@ -181,32 +153,6 @@ export const ZUKO_TAPOCHEK_PRESETS: Game[] = [
         "isPtBrAudio": true,
         "isPtBrSubs": true,
         "hostName": "Tapochek.net"
-      },
-      {
-        "id": "dl-got-pkg",
-        "type": "pkg",
-        "format": "pkg",
-        "platform": "PS4",
-        "label": "Download PKG Console (TheZukoStore CUSA-24104 Completo)",
-        "url": "https://thezukostore.com",
-        "size": "54.1 GB",
-        "titleId": "CUSA-24104",
-        "firmware": "FW 5.05 - 11.00",
-        "isPtBrAudio": true,
-        "isPtBrSubs": true,
-        "hostName": "TheZukoStore"
-      },
-      {
-        "id": "dl-got-patch-ptbr",
-        "type": "pt_br_patch",
-        "format": "pt_br_patch",
-        "platform": "PC",
-        "label": "Dublagem e Menus PT-BR (Instalação 1-Clique)",
-        "url": "https://thezukostore.com",
-        "size": "2.8 GB",
-        "isPtBrAudio": true,
-        "isPtBrSubs": true,
-        "hostName": "ZukoStore Dublagens"
       }
     ],
     "systemRequirements": {
@@ -237,10 +183,8 @@ export const ZUKO_TAPOCHEK_PRESETS: Game[] = [
     "tags": [
       "Ghost of Tsushima",
       "CUSA-24104",
-      "TheZukoStore",
       "Tapochek",
       "Dublado PT-BR",
-      "PKG",
       "Samurai"
     ],
     "downloadsCount": 0,
@@ -250,11 +194,11 @@ export const ZUKO_TAPOCHEK_PRESETS: Game[] = [
     "isTrending": true,
     "hasPtBrAudio": true,
     "hasPtBrSubs": true,
-    "hasPkgFormat": true,
+    "hasPkgFormat": false,
     "hasPcTorrent": true,
     "titleId": "CUSA-24104",
-    "sourceOrigin": "TheZukoStore",
-    "originalTrackerUrl": "https://thezukostore.com",
+    "sourceOrigin": "Tapochek.net",
+    "originalTrackerUrl": "https://tapochek.net",
     "dlcIncluded": [
       "Iki Island Expansion",
       "Legends Online Multiplayer",
@@ -292,7 +236,7 @@ export const ZUKO_TAPOCHEK_PRESETS: Game[] = [
     "developer": "Naughty Dog LLC / Iron Galaxy Studios",
     "publisher": "PlayStation Publishing LLC",
     "repackInfo": {
-      "repacker": "TheZukoStore / Tapochek Team",
+      "repacker": "Tapochek Team",
       "version": "v1.4.20935 + Uncharted 4 + The Lost Legacy",
       "repackSize": "67.0 GB",
       "originalSize": "126.0 GB",
@@ -313,32 +257,6 @@ export const ZUKO_TAPOCHEK_PRESETS: Game[] = [
         "isPtBrAudio": true,
         "isPtBrSubs": true,
         "hostName": "Tapochek.net"
-      },
-      {
-        "id": "dl-unc-pkg",
-        "type": "pkg",
-        "format": "pkg",
-        "platform": "PS4",
-        "label": "Download PKG Console (TheZukoStore CUSA-00341 + CUSA-07737)",
-        "url": "https://thezukostore.com",
-        "size": "72.8 GB",
-        "titleId": "CUSA-00341",
-        "firmware": "FW 5.05 - 11.00",
-        "isPtBrAudio": true,
-        "isPtBrSubs": true,
-        "hostName": "TheZukoStore"
-      },
-      {
-        "id": "dl-unc-patch-ptbr",
-        "type": "pt_br_patch",
-        "format": "pt_br_patch",
-        "platform": "PC",
-        "label": "Pacote de Vozes PT-BR (Dublagem Oficial dos Atores Brasileiros)",
-        "url": "https://thezukostore.com",
-        "size": "3.1 GB",
-        "isPtBrAudio": true,
-        "isPtBrSubs": true,
-        "hostName": "ZukoStore Dublagens"
       }
     ],
     "systemRequirements": {
@@ -369,10 +287,8 @@ export const ZUKO_TAPOCHEK_PRESETS: Game[] = [
     "tags": [
       "Uncharted",
       "CUSA-00341",
-      "TheZukoStore",
       "Tapochek",
       "Dublado PT-BR",
-      "PKG",
       "Naughty Dog"
     ],
     "downloadsCount": 0,
@@ -382,11 +298,11 @@ export const ZUKO_TAPOCHEK_PRESETS: Game[] = [
     "isTrending": true,
     "hasPtBrAudio": true,
     "hasPtBrSubs": true,
-    "hasPkgFormat": true,
+    "hasPkgFormat": false,
     "hasPcTorrent": true,
     "titleId": "CUSA-00341",
-    "sourceOrigin": "TheZukoStore",
-    "originalTrackerUrl": "https://thezukostore.com",
+    "sourceOrigin": "Tapochek.net",
+    "originalTrackerUrl": "https://tapochek.net",
     "dlcIncluded": [
       "UNCHARTED 4: A Thief's End",
       "UNCHARTED: The Lost Legacy",
@@ -425,7 +341,7 @@ export const ZUKO_TAPOCHEK_PRESETS: Game[] = [
     "developer": "Guerrilla Games / Nixxes Software",
     "publisher": "PlayStation Publishing LLC",
     "repackInfo": {
-      "repacker": "TheZukoStore / Tapochek Team",
+      "repacker": "Tapochek Team",
       "version": "v1.3.57.0 Complete Edition + Burning Shores",
       "repackSize": "98.5 GB",
       "originalSize": "150.0 GB",
@@ -446,32 +362,6 @@ export const ZUKO_TAPOCHEK_PRESETS: Game[] = [
         "isPtBrAudio": true,
         "isPtBrSubs": true,
         "hostName": "Tapochek.net"
-      },
-      {
-        "id": "dl-hfw-pkg",
-        "type": "pkg",
-        "format": "pkg",
-        "platform": "PS4",
-        "label": "Download Arquivo PKG Console (TheZukoStore CUSA-24705)",
-        "url": "https://thezukostore.com",
-        "size": "89.4 GB",
-        "titleId": "CUSA-24705",
-        "firmware": "FW 9.00 - 11.00",
-        "isPtBrAudio": true,
-        "isPtBrSubs": true,
-        "hostName": "TheZukoStore"
-      },
-      {
-        "id": "dl-hfw-patch-ptbr",
-        "type": "pt_br_patch",
-        "format": "pt_br_patch",
-        "platform": "PC",
-        "label": "Dublagem Brasileira Aloy (Vozes e Textos PT-BR)",
-        "url": "https://thezukostore.com",
-        "size": "3.8 GB",
-        "isPtBrAudio": true,
-        "isPtBrSubs": true,
-        "hostName": "ZukoStore Dublagens"
       }
     ],
     "systemRequirements": {
@@ -502,10 +392,8 @@ export const ZUKO_TAPOCHEK_PRESETS: Game[] = [
     "tags": [
       "Horizon",
       "CUSA-24705",
-      "TheZukoStore",
       "Tapochek",
       "Dublado PT-BR",
-      "PKG",
       "Guerrilla"
     ],
     "downloadsCount": 0,
@@ -515,11 +403,11 @@ export const ZUKO_TAPOCHEK_PRESETS: Game[] = [
     "isTrending": true,
     "hasPtBrAudio": true,
     "hasPtBrSubs": true,
-    "hasPkgFormat": true,
+    "hasPkgFormat": false,
     "hasPcTorrent": true,
     "titleId": "CUSA-24705",
-    "sourceOrigin": "TheZukoStore",
-    "originalTrackerUrl": "https://thezukostore.com",
+    "sourceOrigin": "Tapochek.net",
+    "originalTrackerUrl": "https://tapochek.net",
     "dlcIncluded": [
       "Burning Shores Expansion",
       "Blacktide Outfit and Bow",

@@ -71,8 +71,8 @@ import { findRomTranslationForGame } from '../services/romTranslationService';
 import { getConsoleModsForGame } from '../services/consoleModsService';
 
 /**
- * Remove qualquer marca/texto entre parênteses como (TheZukoStore), mantendo apenas números e MB/GB limpos.
- * Exemplo: "342 MB (TheZukoStore)" -> "342 MB", "2.5 GB" -> "2.5 GB"
+ * Remove qualquer marca/texto entre parênteses, mantendo apenas números e MB/GB limpos.
+ * Exemplo: "342 MB (Archive)" -> "342 MB", "2.5 GB" -> "2.5 GB"
  */
 export const formatCleanFileSize = (sizeStr?: string): string => {
   if (!sizeStr) return '1.5 GB';
@@ -211,7 +211,7 @@ export const PkgTestLabModal: React.FC<PkgTestLabModalProps> = ({ isOpen, onClos
       format: 'PKG',
       language: 'Legendado PT-BR',
       size: '1.5 GB',
-      hostName: 'TheZukoStore'
+      hostName: 'DLPSGame'
     }
   ]);
 
@@ -417,11 +417,15 @@ export const PkgTestLabModal: React.FC<PkgTestLabModalProps> = ({ isOpen, onClos
     }
   };
 
-  // Puxar Dados Automáticos do GameFAQs + TheZukoStore + Nexus Mods
+  // Puxar Dados Automáticos do GameFAQs + RomsPure/DLPSGame + Nexus Mods
   const handleAutoPull = async (e?: React.FormEvent, customQuery?: string) => {
     if (e) e.preventDefault();
     const query = customQuery || scraperInput;
     if (!query.trim()) return;
+    if (/thezukostore|zukostore/i.test(query)) {
+      showNotification('Fonte TheZukoStore bloqueada permanentemente por excesso de anúncios.');
+      return;
+    }
 
     setIsScraping(true);
 
@@ -441,7 +445,7 @@ export const PkgTestLabModal: React.FC<PkgTestLabModalProps> = ({ isOpen, onClos
           format: (result.format || 'PKG').toUpperCase(),
           language: result.ptBrSupport ? 'Legendado PT-BR' : 'Original',
           size: result.fileSize || '1.5 GB',
-          hostName: result.fileUrl?.includes('thezukostore') ? 'TheZukoStore' : 'TheZukoStore Archive'
+          hostName: result.fileUrl?.includes('romspure') ? 'RomsPure' : 'DLPSGame'
         }]);
         setFormCoverUrl(result.coverUrl);
         setCoverCandidates(result.coverOptions || [result.coverUrl]);
@@ -830,7 +834,7 @@ export const PkgTestLabModal: React.FC<PkgTestLabModalProps> = ({ isOpen, onClos
       format: 'PKG',
       language: 'Legendado PT-BR',
       size: '2.5 GB',
-      hostName: 'TheZukoStore'
+      hostName: 'DLPSGame'
     }]);
     setFormCoverUrl('');
     setCoverCandidates([]);
@@ -840,7 +844,7 @@ export const PkgTestLabModal: React.FC<PkgTestLabModalProps> = ({ isOpen, onClos
     setFormGamefaqsImagesUrl('');
     setFormDescription('');
     setFormDeveloper('PlayStation Scene');
-    setFormPublisher('TheZukoStore Archive');
+    setFormPublisher('BOX161 Console Archive');
     setFormReleaseYear(2004);
     setFormGenres(['Ação', 'Aventura']);
     setFormGamefaqsRating(4.8);
@@ -930,7 +934,7 @@ export const PkgTestLabModal: React.FC<PkgTestLabModalProps> = ({ isOpen, onClos
         format: (dl.format || 'PKG').toUpperCase(),
         language: dl.language || (dl.isPtBrAudio && dl.isPtBrSubs ? 'Dublado & Legendado PT-BR' : (dl.isPtBrAudio ? 'Dublado PT-BR' : (dl.isPtBrSubs ? 'Legendado PT-BR' : 'Original'))),
         size: formatCleanFileSize(dl.size || '1.5 GB'),
-        hostName: dl.hostName || (dl.url?.includes('thezukostore') ? 'Servidor Dedicado' : dl.url?.includes('drive.google') ? 'Google Drive' : dl.url?.includes('mediafire') ? 'MediaFire' : dl.url?.includes('mega.nz') ? 'Mega' : (dl.url?.startsWith('magnet:') ? 'Torrent' : 'Servidor Direto'))
+        hostName: dl.hostName || (dl.url?.includes('romspure') ? 'RomsPure' : dl.url?.includes('dlpsgame') ? 'DLPSGame' : dl.url?.includes('drive.google') ? 'Google Drive' : dl.url?.includes('mediafire') ? 'MediaFire' : dl.url?.includes('mega.nz') ? 'Mega' : (dl.url?.startsWith('magnet:') ? 'Torrent' : 'Servidor Direto'))
       })));
     } else {
       setFormDownloadLinks([{
@@ -1003,6 +1007,10 @@ export const PkgTestLabModal: React.FC<PkgTestLabModalProps> = ({ isOpen, onClos
       alert('Por favor, adicione pelo menos um Link de Download válido (PKG, Torrent, Google Drive ou link direto).');
       return;
     }
+    if ([formDownloadUrl, ...validLinks.map(l => l.url)].some(u => /thezukostore|zukostore/i.test(u || ''))) {
+      alert('Fonte TheZukoStore bloqueada permanentemente por excesso de anúncios.');
+      return;
+    }
 
     setIsSavingToSupabase(true);
     try {
@@ -1041,7 +1049,7 @@ export const PkgTestLabModal: React.FC<PkgTestLabModalProps> = ({ isOpen, onClos
           size: formatCleanFileSize(l.size.trim() || '1.5 GB'),
           titleId: formTitleId.trim() || `${formPlatform}-00000`,
           firmware: `${formPlatform} CFW / HEN / Oficial`,
-          hostName: l.hostName.trim() || (l.url.includes('thezukostore') ? 'Servidor Dedicado' : l.url.includes('drive.google') ? 'Google Drive' : l.url.includes('mediafire') ? 'MediaFire' : 'Servidor Direto'),
+          hostName: l.hostName.trim() || (l.url.includes('romspure') ? 'RomsPure' : l.url.includes('dlpsgame') ? 'DLPSGame' : l.url.includes('drive.google') ? 'Google Drive' : l.url.includes('mediafire') ? 'MediaFire' : 'Servidor Direto'),
           language: l.language,
           isPtBrAudio,
           isPtBrSubs
@@ -1237,7 +1245,7 @@ export const PkgTestLabModal: React.FC<PkgTestLabModalProps> = ({ isOpen, onClos
     const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(games, null, 2));
     const downloadAnchor = document.createElement('a');
     downloadAnchor.setAttribute('href', dataStr);
-    downloadAnchor.setAttribute('download', 'thezukostore_gamefaqs_pkg_catalog.json');
+    downloadAnchor.setAttribute('download', 'playstation_gamefaqs_pkg_catalog.json');
     document.body.appendChild(downloadAnchor);
     downloadAnchor.click();
     downloadAnchor.remove();
@@ -1324,7 +1332,7 @@ export const PkgTestLabModal: React.FC<PkgTestLabModalProps> = ({ isOpen, onClos
                 </span>
               </div>
               <p className="text-[11px] text-slate-400">
-                Downloads <strong>TheZukoStore</strong> • Ficha, Capa, Fotos & Cheats <strong>GameFAQs</strong> • Mods <strong>NexusMods</strong>
+                Downloads <strong>RomsPure / DLPSGame</strong> • Ficha, Capa, Fotos & Cheats <strong>GameFAQs</strong> • Mods <strong>NexusMods</strong>
               </p>
             </div>
           </div>
@@ -1501,7 +1509,7 @@ export const PkgTestLabModal: React.FC<PkgTestLabModalProps> = ({ isOpen, onClos
               </div>
             </div>
 
-            {/* BARRA INTELIGENTE DE PUXAR DADOS DO GAMEFAQS + THEZUKOSTORE */}
+            {/* BARRA INTELIGENTE DE PUXAR DADOS DO GAMEFAQS + ROMSPURE / DLPSGAME */}
             <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-slate-950 via-slate-900 to-slate-950 border border-cyan-500/30 space-y-3 shadow-lg">
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <span className="text-xs font-black text-cyan-400 uppercase tracking-wider flex items-center gap-2">
@@ -1509,7 +1517,7 @@ export const PkgTestLabModal: React.FC<PkgTestLabModalProps> = ({ isOpen, onClos
                   Puxador Automático de Dados: Digite o Nome do Jogo ou Link
                 </span>
                 <span className="text-[11px] text-slate-400">
-                  Nome & Link PKG/ISO de <strong>TheZukoStore</strong>, <strong>RomsPure</strong> & <strong>DLPSGame</strong> • Capa, 4 Fotos e Cheats de <strong>GameFAQs</strong> • Mods de <strong>NexusMods</strong>
+                  Nome & Link PKG/ISO de <strong>RomsPure</strong> & <strong>DLPSGame</strong> • Capa, 4 Fotos e Cheats de <strong>GameFAQs</strong> • Mods de <strong>NexusMods</strong>
                 </span>
               </div>
 
@@ -1729,7 +1737,7 @@ export const PkgTestLabModal: React.FC<PkgTestLabModalProps> = ({ isOpen, onClos
 
                     <div>
                       <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">
-                        Title ID (ZukoStore)
+                        Title ID (Console)
                       </label>
                       <input
                         type="text"
@@ -1867,10 +1875,11 @@ export const PkgTestLabModal: React.FC<PkgTestLabModalProps> = ({ isOpen, onClos
                                         if (val.includes('drive.google.com')) patch.hostName = 'Google Drive';
                                         else if (val.includes('mediafire.com')) patch.hostName = 'MediaFire';
                                         else if (val.includes('mega.nz')) patch.hostName = 'Mega';
-                                        else if (val.includes('thezukostore')) patch.hostName = 'TheZukoStore';
+                                        else if (val.includes('dlpsgame.com')) patch.hostName = 'DLPSGame';
+                                        else if (val.includes('romspure.cc')) patch.hostName = 'RomsPure';
                                         handleUpdateDownloadLink(idx, patch);
                                       }}
-                                      placeholder="https://thezukostore.com/jogo.pkg ou https://drive.google.com/... ou magnet:?..."
+                                      placeholder="https://dlpsgame.com/... ou https://drive.google.com/... ou magnet:?..."
                                       className="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-emerald-500/50 text-emerald-300 font-mono text-xs focus:outline-none focus:border-emerald-400"
                                     />
                                     {link.url && (
@@ -2018,11 +2027,11 @@ export const PkgTestLabModal: React.FC<PkgTestLabModalProps> = ({ isOpen, onClos
                                     type="text"
                                     value={link.hostName}
                                     onChange={e => handleUpdateDownloadLink(idx, { hostName: e.target.value })}
-                                    placeholder="Ex: TheZukoStore, Google Drive..."
+                                    placeholder="Ex: DLPSGame, RomsPure, Google Drive..."
                                     className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-cyan-300 font-semibold text-xs focus:outline-none focus:border-cyan-500"
                                   />
                                   <div className="flex items-center gap-1 flex-wrap pt-0.5">
-                                    {['TheZukoStore', 'Google Drive', 'MediaFire', 'Mega', 'Torrent'].map(h => (
+                                    {['DLPSGame', 'RomsPure', 'Google Drive', 'MediaFire', 'Mega', 'Torrent'].map(h => (
                                       <button
                                         key={h}
                                         type="button"
@@ -3087,7 +3096,7 @@ export const PkgTestLabModal: React.FC<PkgTestLabModalProps> = ({ isOpen, onClos
                               <div className="text-[11px] text-slate-400 font-mono flex items-center gap-2">
                                 <span>Tamanho: <strong className="text-slate-200">{dl.size || '1.5 GB'}</strong></span>
                                 <span>•</span>
-                                <span>Host: <strong className="text-cyan-400">{dl.hostName || 'TheZukoStore'}</strong></span>
+                                <span>Host: <strong className="text-cyan-400">{dl.hostName || 'Servidor Direto'}</strong></span>
                               </div>
 
                               <div className="flex items-center gap-2 pt-1">
@@ -3457,7 +3466,7 @@ export const PkgTestLabModal: React.FC<PkgTestLabModalProps> = ({ isOpen, onClos
                                 <div className="text-[11px] text-slate-400 font-mono flex items-center gap-2">
                                   <span>Tamanho: <strong className="text-slate-200">{dl.size}</strong></span>
                                   <span>•</span>
-                                  <span>Host: <strong className="text-cyan-400">{dl.hostName || 'TheZukoStore'}</strong></span>
+                                  <span>Host: <strong className="text-cyan-400">{dl.hostName || 'Servidor Direto'}</strong></span>
                                 </div>
 
                                 <div className="flex items-center gap-2 pt-1">

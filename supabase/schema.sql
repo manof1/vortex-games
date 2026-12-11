@@ -16,7 +16,7 @@ DROP TABLE IF EXISTS public.comments CASCADE;
 DROP TABLE IF EXISTS public.games CASCADE;
 
 -- 2. TABELA PRINCIPAL DE JOGOS (GAMES)
--- Suporta Torrents PC, Arquivos PKG de Console (TheZukoStore) e Localização PT-BR
+-- Suporta Torrents PC, Arquivos PKG de Console (DLPSGame/RomsPure) e Localização PT-BR
 CREATE TABLE public.games (
   id TEXT PRIMARY KEY,
   title TEXT NOT NULL,
@@ -40,10 +40,10 @@ CREATE TABLE public.games (
   crack_status TEXT DEFAULT 'Crackeado',
   crack_group TEXT,
   
-  -- Campos Especiais Console & Scene (TheZukoStore / Tapochek)
+  -- Campos Especiais Console & Scene (Tapochek / Console Scene)
   title_id TEXT, -- Ex: CUSA-30477, CUSA-34388 (PlayStation)
   firmware TEXT, -- Ex: FW 5.05 - 11.00 ou ShadPS4 / RPCS3
-  source_origin TEXT DEFAULT 'Multi-Tracker', -- 'TheZukoStore', 'Tapochek.net', 'FitGirl'
+  source_origin TEXT DEFAULT 'Multi-Tracker', -- 'Tapochek.net', 'FitGirl', 'DODI'
   has_pkg_format BOOLEAN DEFAULT false,
   has_pc_torrent BOOLEAN DEFAULT true,
   has_pt_br_audio BOOLEAN DEFAULT false,
@@ -200,7 +200,7 @@ INSERT INTO public.games (
   'the-last-of-us-part-1-deluxe-pkg-cusa',
   'https://images.unsplash.com/photo-1550745165-9bc0b252726f?auto=format&fit=crop&w=800&q=80',
   'https://images.unsplash.com/photo-1511512578047-dfb367046420?auto=format&fit=crop&w=1600&q=80',
-  'Reviva a inesquecível jornada de Joel e Ellie. Versão com dados originais TheZukoStore (PKG) e Torrent PC (Tapochek.net) com dublagem consagrada em PT-BR.',
+  'Reviva a inesquecível jornada de Joel e Ellie. Versão Torrent PC (Tapochek.net) com dublagem consagrada em PT-BR.',
   'Em uma civilização devastada onde infectados e sobreviventes implacáveis estão à solta, o protagonista cansado da vida Joel é contratado para tirar uma garota de 14 anos, Ellie, de uma zona de quarentena militar.',
   ARRAY['Ação', 'Aventura', 'Sobrevivência'],
   ARRAY['AAA', 'Mais Populares'],
@@ -208,14 +208,14 @@ INSERT INTO public.games (
   '28/03/2023',
   'Naughty Dog LLC',
   'PlayStation Publishing LLC',
-  'TheZukoStore & Tapochek Tracker',
+  'Tapochek Tracker',
   '68.5 GB',
   '79.0 GB',
   'DRM Free',
   'CUSA-30477',
   'FW 5.05 - 11.00',
-  'TheZukoStore',
-  true,
+  'Tapochek.net',
+  false,
   true,
   true,
   true,
@@ -232,28 +232,6 @@ INSERT INTO public.games (
       "url": "magnet:?xt=urn:btih:6182910293847102938471029384710293847102&dn=The.Last.Of.Us.Part.I.v1.1.3-Tapochek",
       "seeders": 6420,
       "size": "68.5 GB",
-      "isPtBrAudio": true
-    },
-    {
-      "id": "dl-tlou-pkg",
-      "type": "pkg",
-      "format": "pkg",
-      "platform": "PS4",
-      "label": "Arquivo PKG Console (TheZukoStore CUSA-30477)",
-      "url": "https://thezukostore.com",
-      "size": "64.2 GB",
-      "titleId": "CUSA-30477",
-      "firmware": "FW 5.05 - 11.00",
-      "isPtBrAudio": true
-    },
-    {
-      "id": "dl-tlou-patch-ptbr",
-      "type": "pt_br_patch",
-      "format": "pt_br_patch",
-      "platform": "PC",
-      "label": "Pacote Oficial de Dublagem PT-BR (Áudio Brasileiro)",
-      "url": "https://thezukostore.com",
-      "size": "3.4 GB",
       "isPtBrAudio": true
     }
   ]'::jsonb

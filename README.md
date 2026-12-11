@@ -1,6 +1,6 @@
 # Vortex Games - Portal de Jogos & Repacks
 
-Portal gamer moderno com suporte a catálogo de jogos, lançamentos Repack (FitGirl), dados de console (TheZukoStore PKG) e trackers originais (Tapochek), com localização PT-BR e integração com Supabase e Vercel.
+Portal gamer moderno com suporte a catálogo de jogos, lançamentos Repack (FitGirl, DODI), dados de console (RomsPure / DLPSGame) e trackers originais (Tapochek), com localização PT-BR e integração com Supabase e Vercel.
 
 ## 🚀 Como Rodar Localmente
 

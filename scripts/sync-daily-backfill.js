@@ -1,14 +1,19 @@
 /**
  * scripts/sync-daily-backfill.js
- * Regra Diária por Plataforma & Tipo (16 categorias):
- * - Busca TODOS os lançamentos novos sempre (FitGirl PC/Switch, DODI, Brother Game Ports/Repacks,
- *   4FNet, IGG-Games, Repack-Igruha Repack/Portable/GOG, RepackLab Normal/+18, PlayStation PS1/PS2/PS3, dos.games)
- * - Importa gradualmente +10 jogos antigos por dia PARA CADA plataforma e tipo (até 31/12/2026)
+ * Regra Diária por Plataforma & Tipo (18 categorias):
+ * - Busca TODOS os lançamentos novos sempre (PC/Switch/MS-DOS + 5 Repositórios de Consoles)
+ * - Importa gradualmente +10 jogos antigos/dia por plataforma PC/MS-DOS e +100/dia em cada um dos 5 portais de Consoles (até 31/12/2026)
+ *   • NoPayStation (PS3, PS Vita, PSP, PS1 PKG)
+ *   • hShop (Nintendo 3DS .CIA)
+ *   • Internet Archive (PS1, PS2, GameCube, Dreamcast, Wii)
+ *   • CDRomance (Traduções, Hacks & Improvements Retrô)
+ *   • RomsLab (Nintendo Switch NSP/XCI + Blur Automático +18)
  * - A partir de 01/01/2027 busca apenas lançamentos novos em todas as plataformas e tipos
  *
  * Uso:
  *   node scripts/sync-daily-backfill.js
- *   node scripts/sync-daily-backfill.js --old-limit=10
+ *   node scripts/sync-daily-backfill.js --old-limit=10 --console-limit=100
+ *   node scripts/sync-daily-backfill.js --consoles-only --console-limit=100
  */
 
 import crypto from 'crypto';
@@ -2309,8 +2314,11 @@ async function hydrateIgruhaPostNode({ enUrl, createdAtIso, typeHint, existingId
     : 'https://images.unsplash.com/photo-1550745165-9bc0b252726f?auto=format&fit=crop&w=800&q=80';
 
   const metaDesc = decodeHtml(html.match(/<meta[^>]+name="description"[^>]+content="([^"]+)"/i)?.[1] || '');
-  const fullTextBlock = html.match(/<div class="full-text">([\s\S]*?)<\/div>/i)?.[1] || '';
-  const cleanFullText = decodeHtml(fullTextBlock.replace(/<[^>]+>/g, ' '));
+  const fullTextBlock = html.match(/<div class="full-text[^"]*">([\s\S]*?)<\/div>/i)?.[1] || '';
+  const cleanFullText = decodeHtml(fullTextBlock.replace(/<[^>]+>/g, ' '))
+    .replace(/So,?\s*hurry up and download[^.]+TorrentIgruha\.?/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 
   const releaseStr = decodeHtml(html.match(/Release date:\s*([^<\n]+)/i)?.[1] || '');
   const yearMatch = releaseStr.match(/\b(19\d{2}|20\d{2})\b/);
@@ -2350,18 +2358,22 @@ async function hydrateIgruhaPostNode({ enUrl, createdAtIso, typeHint, existingId
   const sysRam = decodeHtml(html.match(/Memory:\s*([^<\n]+)/i)?.[1] || '8 GB RAM');
   const sysGpu = decodeHtml(html.match(/Graphics:\s*([^<\n]+)/i)?.[1] || 'NVIDIA GTX 1060 / RX 580');
 
-  const shots = [...new Set(
-    [...html.matchAll(/https:\/\/repack-igruha\.net\/uploads\/posts\/[^"'\s<>]+(?:screenshot|ss_)[^"'\s<>]+/gi)].map(
-      m => m[0]
-    )
-  )].slice(0, 6);
+  const ssBlock = html.match(/<div class="item-screenstop">([\s\S]*?)(?:<div class="sect|<div id="dle-comments|$)/i)?.[1] || '';
+  const highslideShots = ssBlock
+    ? [...ssBlock.matchAll(/<a[^>]+href="(https:\/\/repack-igruha\.net\/uploads\/posts\/[^"]+)"[^>]*class="highslide"/gi)]
+        .map(m => m[1].replace(/\|--.*$/, '').trim())
+        .filter(u => u && !u.includes('/thumbs/'))
+    : [];
+  const shots = [...new Set(highslideShots)].slice(0, 6);
+  const trailerYoutubeId =
+    html.match(/<div class="youtube"[^>]+id="([A-Za-z0-9_-]{8,15})"/i)?.[1] || null;
 
   const uniqueSlug = ensureUniqueSlug(`${baseSlug}-igruha`, 'igruha', existingSlugs);
   existingIds.add(gameId);
 
   const description =
+    (cleanFullText.length >= 40 ? cleanFullText.slice(0, 520) : '') ||
     metaDesc ||
-    cleanFullText.slice(0, 420) ||
     `${title} — versão ${typeLabelMap[inferredType]} para PC disponível via Repack-Igruha com link Magnet e arquivo .torrent direto.`;
 
   return {
@@ -2427,6 +2439,7 @@ async function hydrateIgruhaPostNode({ enUrl, createdAtIso, typeHint, existingId
       }
     },
     screenshots: shots.length > 0 ? shots : [coverUrl],
+    trailer_youtube_id: trailerYoutubeId,
     rating: 0,
     total_votes: 0,
     tags: ['Repack-Igruha', inferredType.toUpperCase(), 'Torrent PC', 'Magnet', ...genres.slice(0, 2)],
@@ -2824,281 +2837,1089 @@ async function syncRepackLabTypeSite({ modeType = 'normal', existingIds, existin
   };
 }
 
-// ======================= CONSOLES PLAYSTATION (THEZUKOSTORE PS1 / PS2 / PS3) =======================
-function parseZukoCatalogHtmlNode(html) {
-  const cards = [];
-  const seen = new Set();
-  const cardRe = /<a[^>]+href="[^"]*juego\.php\?id=(\d+)"[^>]*class="zuko-card"[^>]*>([\s\S]*?)<\/a>/gi;
-  for (const m of html.matchAll(cardRe)) {
-    const zukoId = m[1];
-    if (!zukoId || seen.has(zukoId)) continue;
-    seen.add(zukoId);
-    const body = m[2] || '';
-    const altTitle = body.match(/alt="([^"]+)"/i)?.[1] || body.match(/<h[234][^>]*>([\s\S]*?)<\/h[234]>/i)?.[1] || '';
-    const title = decodeHtml(altTitle.replace(/<[^>]+>/g, ' '));
-    const coverUrl = body.match(/<img[^>]+src="([^"]+)"/i)?.[1] || '';
-    const format = decodeHtml(body.match(/class="zuko-case-format"[^>]*>([^<]+)</i)?.[1] || 'PKG').toUpperCase();
-    const size = decodeHtml(body.match(/class="zuko-case-size"[^>]*>([^<]+)</i)?.[1] || '1.5 GB').toUpperCase();
-    if (title && coverUrl) {
-      cards.push({ zukoId, title, coverUrl, format, size });
-    }
+const BLOCKED_SCRAPER_HOSTS = ['thezukostore.com', 'thezukostore', 'zukostore'];
+function isBlockedScraperSourceNode(value) {
+  const lower = String(value || '').toLowerCase();
+  return BLOCKED_SCRAPER_HOSTS.some((blocked) => lower.includes(blocked));
+}
+
+// ======================= 5 REPOSITÓRIOS DE CONSOLES (+100/DIA + NOVOS) =======================
+const DEFAULT_CONSOLE_COVER = 'https://images.unsplash.com/photo-1550745165-9bc0b252726f?auto=format&fit=crop&w=800&q=80';
+const CONSOLE_ADULT_RX = /\b(?:porn|hentai|nsfw|eroge|erotic|xxx|milf|bdsm|incest|ecchi|futa|fetish|waifu\s*sex|sex\s*(?:game|sim|simulator)|adult\s*release|18\+)\b/i;
+
+function formatConsoleBytes(rawBytes) {
+  const bytes = Number(rawBytes);
+  if (!Number.isFinite(bytes) || bytes <= 0) return 'N/A';
+  if (bytes >= 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+  if (bytes >= 1024 * 1024) return `${Math.max(1, Math.round(bytes / (1024 * 1024)))} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+function cleanConsoleGameTitle(raw) {
+  return decodeHtml(String(raw || ''))
+    .replace(/\.(?:7z|zip|rar|chd|iso|rvz|cso|cdi|wad|cia|nsp|xci|nsz|bin|cue)$/i, '')
+    .replace(/\s*\((?:USA|Europe|Japan|World|Rev\s*\d+|En(?:,[A-Za-z-]+)*|Disc\s*\d+|v\d+[^)]*|Proto|Beta|Unl|NTSC-U|PAL|PSN|PS1|PS2|PS3|PSP|Vita|3DS|Switch)\)/gi, '')
+    .replace(/\s*\[[^\]]+\]/g, '')
+    .replace(/\s+(?:Switch|NSP|XCI|NSZ)\s+(?:Free\s+Download|NSP\s+Free\s+Download)$/i, '')
+    .replace(/\s+Free\s+Download$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const KNOWN_CONSOLE_FRANCHISE_COVERS = [
+  [/god of war/i, 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/2322010/library_600x900.jpg'],
+  [/last of us/i, 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/1888930/library_600x900.jpg'],
+  [/uncharted/i, 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/1659420/library_600x900.jpg'],
+  [/persona 4/i, 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/1113000/library_600x900.jpg'],
+  [/persona 5/i, 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/1687950/library_600x900.jpg'],
+  [/silent hill/i, 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/2124490/library_600x900.jpg'],
+  [/resident evil/i, 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/2050650/library_600x900.jpg'],
+  [/metal gear/i, 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/287700/library_600x900.jpg'],
+  [/final fantasy/i, 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/1462040/library_600x900.jpg'],
+  [/tekken/i, 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/1778820/library_600x900.jpg'],
+  [/devil may cry/i, 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/601150/library_600x900.jpg'],
+  [/dark souls/i, 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/374320/library_600x900.jpg'],
+  [/armored core/i, 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/1888120/library_600x900.jpg']
+];
+
+async function resolveLibRetroBoxArt(title, libretroRepo) {
+  const clean = cleanConsoleGameTitle(title);
+  for (const [rx, url] of KNOWN_CONSOLE_FRANCHISE_COVERS) {
+    if (rx.test(clean)) return url;
   }
-  const pageNums = [...html.matchAll(/pagina=(\d+)/gi)].map(m => Number(m[1]));
-  return { cards, maxPage: Math.max(1, ...pageNums) };
+  if (!libretroRepo || !clean) return DEFAULT_CONSOLE_COVER;
+  const safeName = clean.replace(/[&*/:`<>?\\|"]/g, '_');
+  const candidates = [
+    `https://raw.githubusercontent.com/libretro-thumbnails/${libretroRepo}/master/Named_Boxarts/${encodeURIComponent(`${safeName} (USA).png`)}`,
+    `https://raw.githubusercontent.com/libretro-thumbnails/${libretroRepo}/master/Named_Boxarts/${encodeURIComponent(`${safeName} (Europe).png`)}`
+  ];
+  for (const url of candidates) {
+    try {
+      const r = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(2200) });
+      if (r.ok) return url;
+    } catch {}
+  }
+  return DEFAULT_CONSOLE_COVER;
 }
 
-function extractZukoHomeLatestSectionNode(homeHtml, consolePlat) {
-  if (!homeHtml) return [];
-  const nextHeadingMap = { PS1: 'PS2', PS2: 'PS3', PS3: 'Juegos Destacados' };
-  const startRe = new RegExp(`>${consolePlat}<\\/h[1-6]>`, 'i');
-  const startMatch = startRe.exec(homeHtml);
-  if (!startMatch) return [];
-  const sliceAfter = homeHtml.slice(startMatch.index);
-  const nextRe = new RegExp(`>${nextHeadingMap[consolePlat]}<\\/h[1-6]>`, 'i');
-  const nextMatch = nextRe.exec(sliceAfter);
-  const blockHtml = nextMatch ? sliceAfter.slice(0, nextMatch.index) : sliceAfter.slice(0, 22000);
-  return parseZukoCatalogHtmlNode(blockHtml).cards;
-}
-
-async function hydrateZukoConsoleCardNode({ card, consolePlat, createdAtIso, existingIds, existingSlugs }) {
-  const gameId = `zuko-${consolePlat.toLowerCase()}-${card.zukoId}`;
-  if (existingIds.has(gameId)) return null;
-
-  let description = `${card.title} (${consolePlat} ${card.format}) — versão preservada no acervo PlayStation pronto para console desbloqueado ou emulador.`;
-  let directUrl = `https://thezukostore.com/descargas.php?id=${card.zukoId}`;
-
-  try {
-    const [detRes, dlRes] = await Promise.all([
-      fetch(`https://thezukostore.com/juego.php?id=${card.zukoId}`, {
-        headers: { 'User-Agent': BOT_UA },
-        signal: AbortSignal.timeout(7000)
-      }),
-      fetch(`https://thezukostore.com/descargas.php?id=${card.zukoId}`, {
-        headers: { 'User-Agent': BOT_UA, Referer: `https://thezukostore.com/juego.php?id=${card.zukoId}` },
-        signal: AbortSignal.timeout(7000)
-      })
-    ]);
-    if (detRes.ok) {
-      const dh = await detRes.text();
-      const ogDesc = decodeHtml(dh.match(/<meta[^>]+(?:name="description"|property="og:description")[^>]+content="([^"]+)"/i)?.[1] || '');
-      if (ogDesc && ogDesc.length > 20) description = ogDesc;
-    }
-    if (dlRes.ok) {
-      const dlHtml = await dlRes.text();
-      const extUrl = [...dlHtml.matchAll(/href="(https?:\/\/(?!thezukostore\.com|fonts\.|cdnjs\.|pagead)[^"]+)"/gi)]
-        .map(m => m[1])
-        .find(Boolean);
-      if (extUrl) directUrl = extUrl;
-    }
-  } catch {}
-
-  const slugBase = makeSlug(card.title);
-  const slug = ensureUniqueSlug(`${slugBase}-${consolePlat.toLowerCase()}`, `zuko-${card.zukoId}`, existingSlugs);
-  existingIds.add(gameId);
-
-  const isPkg = card.format.includes('PKG');
-  const firmware =
-    consolePlat === 'PS1'
-      ? 'PS1 / PS3 HEN / DuckStation'
-      : consolePlat === 'PS2'
-      ? 'PS2 OPL / PS3 HEN / PCSX2'
-      : 'PS3 CFW / HEN / RPCS3';
-
+function buildConsoleRequirements(platform, sizeLabel, firmware) {
   return {
-    id: gameId,
-    title: card.title.slice(0, 100),
-    slug,
-    cover_url: card.coverUrl,
-    banner_url: card.coverUrl,
-    short_description: description.slice(0, 180) + (description.length > 180 ? '...' : ''),
-    description,
-    genres: mapGenres(`${card.title} ${description}`),
-    categories: ['TheZukoStore', consolePlat, 'PlayStation', 'Preservação de Consoles', card.format],
-    release_year: consolePlat === 'PS1' ? 1999 : consolePlat === 'PS2' ? 2005 : 2011,
-    release_date: consolePlat,
-    developer: `${consolePlat} Classics`,
-    publisher: 'TheZukoStore Archive',
-    repacker: 'TheZukoStore (PKG)',
-    version: `${consolePlat} • ${card.format}`,
-    repack_size: card.size,
-    original_size: card.size,
-    crack_status: 'Desbloqueado / CFW / Emulador',
-    crack_group: 'PlayStation Scene',
-    title_id: `${consolePlat}-${card.zukoId}`,
-    firmware,
-    source_origin: 'TheZukoStore',
-    has_pkg_format: isPkg,
-    has_pc_torrent: false,
-    has_pt_br_audio: /pt.?br|dublado|espanol|multi/i.test(card.title),
-    has_pt_br_subs: /pt.?br|legendado|multi/i.test(card.title),
-    download_links: [
-      {
-        id: `dl-${gameId}-1`,
-        type: isPkg ? 'pkg' : 'direct',
-        format: isPkg ? 'pkg' : 'iso',
-        platform: consolePlat,
-        label: `Download ${consolePlat} ${card.format} (${card.size} • TheZukoStore)`,
-        url: directUrl,
-        size: card.size,
-        titleId: `${consolePlat}-${card.zukoId}`,
-        firmware,
-        hostName: 'TheZukoStore'
-      },
-      {
-        id: `dl-${gameId}-page`,
-        type: 'direct',
-        format: 'direct',
-        platform: consolePlat,
-        label: `Espelho Alternativo (${consolePlat} · TheZukoStore)`,
-        url: `https://thezukostore.com/descargas.php?id=${card.zukoId}`,
-        size: card.size,
-        hostName: 'thezukostore.com'
-      }
-    ],
-    system_requirements: {
-      minimum: {
-        os: `${consolePlat} CFW/HEN ou Emulador PC/Android`,
-        processor: 'Dual-Core / Snapdragon 680+',
-        memory: '2 GB RAM',
-        graphics: 'OpenGL ES 3.0 / Vulkan',
-        storage: `${card.size} livres`,
-        directx: firmware
-      },
-      recommended: {
-        os: `${consolePlat} Real ou PC Windows/Linux`,
-        processor: 'Quad-Core i5 / Ryzen 3',
-        memory: '8 GB RAM',
-        graphics: 'NVIDIA GTX 960 / Vulkan',
-        storage: `${card.size} livres`,
-        directx: firmware
-      }
+    minimum: {
+      os: `Console ${platform} Desbloqueado ou Emulador (Windows / Linux / Android)`,
+      processor: `Compatível com ${platform}`,
+      memory: '4 GB RAM',
+      graphics: 'OpenGL / Vulkan',
+      storage: `${sizeLabel} livres`,
+      directx: firmware
     },
-    screenshots: [card.coverUrl],
-    rating: 0,
-    total_votes: 0,
-    tags: [consolePlat, 'PlayStation', card.format, 'TheZukoStore'],
-    downloads_count: 0,
-    views_count: 0,
-    is_featured: false,
-    is_trending: false,
-    platform: consolePlat,
-    created_at: createdAtIso
+    recommended: {
+      os: `Hardware Original (${firmware}) ou Emulador Atualizado`,
+      processor: 'Quad-Core 2.5 GHz+',
+      memory: '8 GB RAM',
+      graphics: 'GPU compatível com Vulkan 1.2+',
+      storage: `${sizeLabel} livres`,
+      directx: firmware
+    }
   };
 }
 
-async function syncZukoConsolePlatformSite({ consolePlat, phpFile, zukoHomeHtml = '', existingIds, existingSlugs, maxSeenNumericId, initialCountInDb, oldLimit }) {
+// 1) NoPayStation (PS3, PS Vita, PSP, PS1 — PKG + RAP/zRIF direto da CDN Sony)
+async function syncNoPayStationConsole({ existingIds, existingSlugs, initialCountInDb, oldLimit }) {
   const rowsToInsert = [];
   let newAdded = 0;
   let oldAdded = 0;
-  let totalAvailable = consolePlat === 'PS1' ? 135 : consolePlat === 'PS2' ? 362 : 562;
-  let maxPage = consolePlat === 'PS1' ? 7 : consolePlat === 'PS2' ? 19 : 29;
+  let totalAvailable = 0;
+
+  const feeds = [
+    { key: 'ps3', platform: 'PS3', url: 'https://nopaystation.com/tsv/PS3_GAMES.tsv', libretro: 'Sony_-_PlayStation_3', firmware: 'CFW / HEN / RPCS3 (.PKG + .RAP)' },
+    { key: 'psvita', platform: 'PS Vita', url: 'https://nopaystation.com/tsv/PSV_GAMES.tsv', libretro: 'Sony_-_PlayStation_Vita', firmware: 'HENkaku / NoNpDrm / Vita3K (.PKG)' },
+    { key: 'psp', platform: 'PSP', url: 'https://nopaystation.com/tsv/PSP_GAMES.tsv', libretro: 'Sony_-_PlayStation_Portable', firmware: 'PRO-C / ARK-4 / PPSSPP (.PKG)' },
+    { key: 'ps1', platform: 'PS1', url: 'https://nopaystation.com/tsv/PSX_GAMES.tsv', libretro: 'Sony_-_PlayStation', firmware: 'PS3/PSP/Vita Adrenaline / DuckStation (.PKG)' }
+  ];
+
+  const recentCutoffMs = Date.now() - 21 * 24 * 60 * 60 * 1000;
+  const poolByFeed = [];
 
   try {
-    const tailRes = await fetch(`https://thezukostore.com/${phpFile}?pagina=999`, {
-      headers: { 'User-Agent': BOT_UA },
-      signal: AbortSignal.timeout(8000)
-    });
-    if (tailRes.ok) {
-      const th = await tailRes.text();
-      const parsedTail = parseZukoCatalogHtmlNode(th);
-      maxPage = parsedTail.maxPage;
-      totalAvailable = Math.max(totalAvailable, (maxPage - 1) * 20 + parsedTail.cards.length);
-    }
+    const tsvResults = await Promise.all(
+      feeds.map(async (feed) => {
+        try {
+          const res = await fetch(feed.url, { headers: { 'User-Agent': BOT_UA }, signal: AbortSignal.timeout(12000) });
+          if (!res.ok) return { feed, entries: [] };
+          const text = await res.text();
+          const lines = text.split(/\r?\n/).filter(Boolean);
+          if (lines.length < 2) return { feed, entries: [] };
 
-    const homeLatestCards = extractZukoHomeLatestSectionNode(zukoHomeHtml, consolePlat);
-    const newerCards = homeLatestCards.filter(c => {
-      if (existingIds.has(`zuko-${consolePlat.toLowerCase()}-${c.zukoId}`)) return false;
-      return maxSeenNumericId > 0 ? Number(c.zukoId) > maxSeenNumericId : false;
-    });
-    for (let i = 0; i < newerCards.length; i += 4) {
-      const chunk = newerCards.slice(i, i + 4);
-      const rows = await Promise.all(
-        chunk.map(c =>
-          hydrateZukoConsoleCardNode({
-            card: c,
-            consolePlat,
-            createdAtIso: new Date().toISOString(),
-            existingIds,
-            existingSlugs
-          }).catch(() => null)
-        )
-      );
-      for (const r of rows) {
-        if (r) {
-          rowsToInsert.push(r);
-          newAdded++;
+          const headers = lines[0].split('\t').map(h => h.trim().toLowerCase());
+          const idxTitleId = headers.findIndex(h => h === 'title id');
+          const idxRegion = headers.findIndex(h => h === 'region');
+          const idxName = headers.findIndex(h => h === 'name');
+          const idxPkg = headers.findIndex(h => h === 'pkg direct link');
+          const idxRap = headers.findIndex(h => h === 'rap' || h === 'zrif');
+          const idxRapUrl = headers.findIndex(h => h === 'download .rap file');
+          const idxContentId = headers.findIndex(h => h === 'content id');
+          const idxDate = headers.findIndex(h => h === 'last modification date');
+          const idxSize = headers.findIndex(h => h === 'file size');
+
+          const regionPriority = { US: 1, EU: 2, WORLD: 3, ASIA: 4, JP: 5 };
+          const parsed = [];
+          const seenFeedTitleId = new Set();
+          for (let i = 1; i < lines.length; i++) {
+            const cols = lines[i].split('\t');
+            const titleId = (cols[idxTitleId] || '').trim();
+            const rawName = (cols[idxName] || '').trim();
+            const pkgUrl = (cols[idxPkg] || '').trim();
+            if (!titleId || !rawName || !/^https?:\/\//i.test(pkgUrl)) continue;
+            const sizeBytes = Number(cols[idxSize] || 0);
+            if (!Number.isFinite(sizeBytes) || sizeBytes <= 0) continue;
+
+            const region = (cols[idxRegion] || 'US').trim().toUpperCase();
+            const id = `nps-${feed.key}-${makeSlug(titleId).slice(0, 24)}`;
+            if (seenFeedTitleId.has(id)) continue;
+            seenFeedTitleId.add(id);
+
+            const modDateStr = (cols[idxDate] || '').trim();
+            const modMs = modDateStr ? Date.parse(modDateStr.replace(' ', 'T') + 'Z') : 0;
+
+            parsed.push({
+              id,
+              feed,
+              titleId,
+              region,
+              regionRank: regionPriority[region] || 9,
+              rawName,
+              pkgUrl,
+              rapValue: idxRap >= 0 ? (cols[idxRap] || '').trim() : '',
+              rapUrl: idxRapUrl >= 0 ? (cols[idxRapUrl] || '').trim() : '',
+              contentId: idxContentId >= 0 ? (cols[idxContentId] || '').trim() : '',
+              sizeLabel: formatConsoleBytes(sizeBytes),
+              modMs: Number.isNaN(modMs) ? 0 : modMs,
+              createdAtIso: !Number.isNaN(modMs) && modMs > 0 ? new Date(modMs).toISOString() : new Date('2018-01-01T12:00:00Z').toISOString()
+            });
+          }
+
+          parsed.sort((a, b) => (a.regionRank - b.regionRank) || (b.modMs - a.modMs));
+          return { feed, entries: parsed };
+        } catch {
+          return { feed, entries: [] };
         }
-      }
-    }
-  } catch (err) {
-    console.error(`[TheZukoStore:${consolePlat}] Aviso novos:`, err.message);
-  }
+      })
+    );
 
-  if (oldLimit > 0) {
-    try {
-      const startPage = Math.min(maxPage, Math.max(1, 1 + Math.floor(initialCountInDb / 20)));
-      for (let offset = 0; offset < 4 && oldAdded < oldLimit; offset++) {
-        const page = ((startPage - 1 + offset) % maxPage) + 1;
-        const pRes = await fetch(`https://thezukostore.com/${phpFile}?pagina=${page}`, {
-          headers: { 'User-Agent': BOT_UA },
-          signal: AbortSignal.timeout(8000)
-        });
-        if (!pRes.ok) continue;
-        const html = await pRes.text();
-        const { cards } = parseZukoCatalogHtmlNode(html);
-        const candidates = cards.filter(c => !existingIds.has(`zuko-${consolePlat.toLowerCase()}-${c.zukoId}`));
-        for (let i = 0; i < candidates.length && oldAdded < oldLimit; i += 4) {
-          const chunk = candidates.slice(i, i + Math.min(4, oldLimit - oldAdded));
-          const rows = await Promise.all(
-            chunk.map((c, idx) =>
-              hydrateZukoConsoleCardNode({
-                card: c,
-                consolePlat,
-                createdAtIso: new Date(Date.now() - (page * 20 + i + idx + 1) * 3600 * 1000).toISOString(),
-                existingIds,
-                existingSlugs
-              }).catch(() => null)
-            )
-          );
-          for (const r of rows) {
-            if (!r || oldAdded >= oldLimit) continue;
-            rowsToInsert.push(r);
-            oldAdded++;
+    for (const item of tsvResults) {
+      totalAvailable += item.entries.length;
+      poolByFeed.push(item);
+    }
+
+    const picked = [];
+    if (initialCountInDb > 0) {
+      for (const { entries } of poolByFeed) {
+        for (const item of entries) {
+          if (item.modMs >= recentCutoffMs && !existingIds.has(item.id)) {
+            existingIds.add(item.id);
+            picked.push({ item, isNew: true });
           }
         }
       }
-    } catch (err) {
-      console.error(`[TheZukoStore:${consolePlat}] Aviso backfill:`, err.message);
     }
-  }
 
-  let savedCount = 0;
-  if (rowsToInsert.length > 0) {
-    const { error } = await supabase.from('games').upsert(rowsToInsert, { onConflict: 'id' });
-    if (!error) savedCount = rowsToInsert.length;
-    else {
-      for (const row of rowsToInsert) {
-        const { error: rErr } = await supabase.from('games').upsert(row, { onConflict: 'id' });
-        if (!rErr) savedCount++;
+    if (oldLimit > 0) {
+      const cursors = poolByFeed.map(() => 0);
+      while (picked.filter(p => !p.isNew).length < oldLimit) {
+        let progressed = false;
+        for (let fIdx = 0; fIdx < poolByFeed.length && picked.filter(p => !p.isNew).length < oldLimit; fIdx++) {
+          const entries = poolByFeed[fIdx].entries;
+          while (cursors[fIdx] < entries.length) {
+            const candidate = entries[cursors[fIdx]++];
+            if (existingIds.has(candidate.id)) continue;
+            existingIds.add(candidate.id);
+            picked.push({ item: candidate, isNew: false });
+            progressed = true;
+            break;
+          }
+        }
+        if (!progressed) break;
       }
     }
+
+    const batchSize = 20;
+    for (let i = 0; i < picked.length; i += batchSize) {
+      const slice = picked.slice(i, i + batchSize);
+      const built = await Promise.all(
+        slice.map(async ({ item, isNew }) => {
+          const cleanTitle = cleanConsoleGameTitle(item.rawName);
+          if (!cleanTitle) return null;
+          const coverUrl = await resolveLibRetroBoxArt(cleanTitle, item.feed.libretro);
+          const slugBase = makeSlug(`${cleanTitle}-${item.feed.key}-${item.titleId}`);
+          const slug = ensureUniqueSlug(slugBase, 'nps', existingSlugs);
+          const releaseYear = Number(item.createdAtIso.slice(0, 4)) || 2014;
+
+          const downloadLinks = [
+            {
+              id: `dl-${item.id}-pkg`,
+              type: 'pkg',
+              format: 'pkg',
+              platform: item.feed.platform,
+              label: `PKG Oficial Sony CDN (${item.feed.platform} • ${item.region})`,
+              url: item.pkgUrl,
+              size: item.sizeLabel,
+              hostName: 'Sony PlayStation CDN (NoPayStation)',
+              titleId: item.titleId,
+              firmware: item.feed.firmware
+            }
+          ];
+          if (/^https?:\/\//i.test(item.rapUrl)) {
+            downloadLinks.push({
+              id: `dl-${item.id}-rap`,
+              type: 'direct',
+              format: 'direct',
+              platform: item.feed.platform,
+              label: 'Arquivo de Licença (.RAP)',
+              url: item.rapUrl,
+              size: '16 Bytes',
+              hostName: 'NoPayStation License (.RAP)',
+              titleId: item.titleId,
+              firmware: item.feed.firmware
+            });
+          }
+
+          const hasZrif = item.rapValue && item.rapValue !== 'MISSING' && item.rapValue !== 'NOT REQUIRED' && !/^https?:/i.test(item.rapValue);
+          const licenseHint = hasZrif
+            ? ` Chave zRIF/RAP incluída nos metadados (${item.contentId || item.titleId}).`
+            : ` Licença ${item.contentId || item.titleId} (instalação via CFW/HEN/PKGi).`;
+
+          return {
+            isNew,
+            row: {
+              id: item.id,
+              title: cleanTitle.slice(0, 100),
+              slug,
+              cover_url: coverUrl,
+              banner_url: coverUrl,
+              short_description: `${cleanTitle} para ${item.feed.platform} (${item.region}) em formato .PKG direto da CDN PlayStation via NoPayStation.`,
+              description: `${cleanTitle} [${item.titleId}] — pacote oficial ${item.feed.platform} (${item.region}) indexado pelo NoPayStation com link direto dos servidores PlayStation sem anúncios.${licenseHint}`,
+              genres: mapGenres(cleanTitle),
+              categories: ['NoPayStation', 'PlayStation', item.feed.platform, 'Preservação de Consoles'],
+              release_year: releaseYear,
+              release_date: item.createdAtIso.slice(0, 10),
+              developer: 'PlayStation Store Archive',
+              publisher: 'NoPayStation',
+              repacker: 'NoPayStation',
+              version: `${item.feed.platform} • ${item.region} [${item.titleId}]`,
+              repack_size: item.sizeLabel,
+              original_size: item.sizeLabel,
+              crack_status: 'DRM Free',
+              crack_group: 'Sony CDN / NoPayStation',
+              title_id: item.titleId,
+              firmware: item.feed.firmware,
+              source_origin: 'NoPayStation',
+              has_pkg_format: true,
+              has_pc_torrent: false,
+              has_pt_br_audio: false,
+              has_pt_br_subs: false,
+              download_links: downloadLinks,
+              system_requirements: buildConsoleRequirements(item.feed.platform, item.sizeLabel, item.feed.firmware),
+              screenshots: [coverUrl],
+              tags: ['NoPayStation', item.feed.platform, 'PKG Oficial', item.region],
+              rating: 0,
+              total_votes: 0,
+              downloads_count: 0,
+              views_count: 0,
+              is_featured: false,
+              is_trending: false,
+              platform: item.feed.platform,
+              created_at: item.createdAtIso
+            }
+          };
+        })
+      );
+
+      for (const b of built) {
+        if (!b) continue;
+        rowsToInsert.push(b.row);
+        if (b.isNew) newAdded++;
+        else oldAdded++;
+      }
+    }
+  } catch (err) {
+    console.error('[NoPayStation] Erro:', err?.message);
   }
-  if (savedCount === 0) {
-    newAdded = 0;
-    oldAdded = 0;
+
+  if (rowsToInsert.length > 0) {
+    for (let i = 0; i < rowsToInsert.length; i += 25) {
+      const batch = rowsToInsert.slice(i, i + 25);
+      const { error } = await supabase.from('games').upsert(batch, { onConflict: 'id' });
+      if (error) {
+        for (const r of batch) await supabase.from('games').upsert(r, { onConflict: 'id' });
+      }
+    }
   }
 
   const totalNow = initialCountInDb + newAdded + oldAdded;
   return {
-    site: `zuko_${consolePlat.toLowerCase()}`,
-    repacker: 'TheZukoStore (PKG)',
-    platform: consolePlat,
-    typeLabel: `${consolePlat} PKG/ISO`,
+    site: 'nopaystation',
+    repacker: 'NoPayStation',
+    platform: 'PS3 / Vita / PSP / PS1',
+    typeLabel: 'PSN PKG Direto',
+    newAdded,
+    oldAdded,
+    totalInDb: totalNow,
+    totalAvailable,
+    archiveCompleted: totalAvailable > 0 && totalNow >= totalAvailable
+  };
+}
+
+// 2) hShop (Nintendo 3DS .CIA — sem anúncios)
+async function syncHShop3ds({ existingIds, existingSlugs, initialCountInDb, oldLimit }) {
+  const rowsToInsert = [];
+  let newAdded = 0;
+  let oldAdded = 0;
+  let totalAvailable = 3800;
+
+  const regionPaths = [
+    { path: '/c/games/s/north-america', region: 'USA' },
+    { path: '/c/games/s/europe', region: 'EUR' },
+    { path: '/c/games/s/world', region: 'WORLD' },
+    { path: '/c/games/s/japan', region: 'JPN' }
+  ];
+
+  const parseHShopList = (html, region) => {
+    const out = [];
+    const seenLocal = new Set();
+    const countMatch = html.match(/showing\s+\d+\s*-\s*\d+\s+of\s+(\d+)/i);
+    const regionTotal = countMatch ? Number(countMatch[1]) : 0;
+
+    const blocks = html.split(/<a\s+href="\/t\//i).slice(1);
+    for (const blk of blocks) {
+      const hshopId = blk.match(/^(\d+)"/)?.[1];
+      if (!hshopId || seenLocal.has(hshopId)) continue;
+      seenLocal.add(hshopId);
+
+      const rawTitle = decodeHtml(blk.match(/<h3[^>]*>([\s\S]*?)<\/h3>/i)?.[1] || '');
+      if (!rawTitle) continue;
+      const text = blk.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+      const titleId = text.match(/([0-9A-Fa-f]{16})\s+Title ID/i)?.[1] || '';
+      const sizeLabel = text.match(/([\d.,]+\s*(?:GiB|MiB|KiB|GB|MB))\s+[\d.]+\s*⊡?\s*Size/i)?.[1]?.replace('GiB', 'GB').replace('MiB', 'MB') || '512 MB';
+      const productCode = text.match(/([A-Z0-9-]{6,20})\s+Product Code/i)?.[1] || '';
+      out.push({ hshopId, rawTitle, titleId, sizeLabel, productCode, region });
+    }
+    return { items: out, regionTotal };
+  };
+
+  try {
+    let regTotalSum = 0;
+    const collected = [];
+
+    const startGlobalOffset = Math.max(0, Math.floor(initialCountInDb / 100) * 100);
+    for (const reg of regionPaths) {
+      if (collected.filter(c => !c.isNew).length >= oldLimit) break;
+      for (let pageStep = 0; pageStep < 5 && collected.filter(c => !c.isNew).length < oldLimit; pageStep++) {
+        const offset = (startGlobalOffset + pageStep * 100) % 1200;
+        const url = `https://hshop.erista.me${reg.path}?count=100&offset=${offset}`;
+        const res = await fetch(url, { headers: { 'User-Agent': BOT_UA }, signal: AbortSignal.timeout(10000) });
+        if (!res.ok) break;
+        const html = await res.text();
+        const { items, regionTotal } = parseHShopList(html, reg.region);
+        if (pageStep === 0 && regionTotal > 0) regTotalSum += regionTotal;
+        if (items.length === 0) break;
+
+        for (const item of items) {
+          if (collected.filter(c => !c.isNew).length >= oldLimit) break;
+          const id = `hshop-3ds-${item.hshopId}`;
+          if (existingIds.has(id)) continue;
+          existingIds.add(id);
+          collected.push({ item, isNew: false });
+        }
+        if (items.length < 50) break;
+      }
+    }
+
+    if (regTotalSum > 0) totalAvailable = regTotalSum;
+
+    for (const { item } of collected) {
+      const cleanTitle = cleanConsoleGameTitle(item.rawTitle);
+      if (!cleanTitle) continue;
+      const id = `hshop-3ds-${item.hshopId}`;
+      const iconUrl = `https://hshop.erista.me/api/title/${item.hshopId}/icon`;
+      const slug = ensureUniqueSlug(makeSlug(`${cleanTitle}-3ds-${item.hshopId}`), '3ds', existingSlugs);
+      const isAdult = CONSOLE_ADULT_RX.test(cleanTitle);
+
+      rowsToInsert.push({
+        id,
+        title: cleanTitle.slice(0, 100),
+        slug,
+        cover_url: iconUrl,
+        banner_url: iconUrl,
+        short_description: `${cleanTitle} para Nintendo 3DS (${item.region}) em formato .CIA verificado pela hShop, livre de anúncios.`,
+        description: `${cleanTitle} [${item.productCode || item.titleId || item.hshopId}] — arquivo .CIA preservado pela hShop (Erista) para instalação direta em Nintendo 3DS via FBI / app 3hs ou emuladores Citra / Azahar.`,
+        genres: [...mapGenres(cleanTitle), ...(isAdult ? ['Adulto 18+'] : [])],
+        categories: ['hShop', 'Nintendo', 'Nintendo 3DS', 'Preservação de Consoles', ...(isAdult ? ['Adulto 18+'] : [])],
+        release_year: 2016,
+        release_date: 'Nintendo 3DS',
+        developer: 'Nintendo 3DS Library',
+        publisher: 'hShop (Erista)',
+        repacker: 'hShop (3DS)',
+        version: `Nintendo 3DS • ${item.region}${item.productCode ? ` [${item.productCode}]` : ''}`,
+        repack_size: item.sizeLabel,
+        original_size: item.sizeLabel,
+        crack_status: 'DRM Free',
+        crack_group: 'hShop Preservation (.CIA)',
+        title_id: item.titleId || item.productCode || undefined,
+        firmware: 'Luma3DS (FBI / 3hs) / Citra / Azahar',
+        source_origin: 'hShop',
+        has_pkg_format: false,
+        has_pc_torrent: false,
+        has_pt_br_audio: false,
+        has_pt_br_subs: false,
+        download_links: [
+          {
+            id: `dl-${id}-cia`,
+            type: 'direct',
+            format: 'cia',
+            platform: 'Nintendo 3DS',
+            label: `Página Oficial hShop (.CIA / QR Code FBI • ${item.region})`,
+            url: `https://hshop.erista.me/t/${item.hshopId}`,
+            size: item.sizeLabel,
+            hostName: 'hShop (Sem Anúncios)',
+            titleId: item.titleId || item.productCode,
+            firmware: 'Luma3DS / 3hs / Citra'
+          }
+        ],
+        system_requirements: buildConsoleRequirements('Nintendo 3DS', item.sizeLabel, 'Luma3DS / Citra / Azahar (.CIA)'),
+        screenshots: [iconUrl],
+        tags: ['hShop', 'Nintendo 3DS', 'CIA', item.region, ...(isAdult ? ['Adulto 18+'] : [])],
+        rating: 0,
+        total_votes: 0,
+        downloads_count: 0,
+        views_count: 0,
+        is_featured: false,
+        is_trending: false,
+        platform: 'Nintendo 3DS',
+        created_at: new Date().toISOString()
+      });
+      oldAdded++;
+    }
+  } catch (err) {
+    console.error('[hShop] Erro:', err?.message);
+  }
+
+  if (rowsToInsert.length > 0) {
+    for (let i = 0; i < rowsToInsert.length; i += 25) {
+      const batch = rowsToInsert.slice(i, i + 25);
+      const { error } = await supabase.from('games').upsert(batch, { onConflict: 'id' });
+      if (error) {
+        for (const r of batch) await supabase.from('games').upsert(r, { onConflict: 'id' });
+      }
+    }
+  }
+
+  const totalNow = initialCountInDb + newAdded + oldAdded;
+  return {
+    site: 'hshop_3ds',
+    repacker: 'hShop (3DS)',
+    platform: 'Nintendo 3DS',
+    typeLabel: '3DS .CIA Sem Anúncios',
     newAdded,
     oldAdded,
     totalInDb: totalNow,
     totalAvailable,
     archiveCompleted: totalNow >= totalAvailable
+  };
+}
+
+// 3) Internet Archive (Coleções Abertas PS1, PS2, GameCube, Dreamcast, Wii — 206 OK sem login)
+async function syncInternetArchiveConsoles({ existingIds, existingSlugs, initialCountInDb, oldLimit }) {
+  const rowsToInsert = [];
+  let newAdded = 0;
+  let oldAdded = 0;
+  let totalAvailable = 0;
+
+  const collections = [
+    { key: 'ps1', identifier: 'Centuron-PSX', platform: 'PS1', format: 'iso', libretro: 'Sony_-_PlayStation', firmware: 'DuckStation / ePSXe / RetroArch' },
+    { key: 'ps2', identifier: 'playstation2_essentials', platform: 'PS2', format: 'iso', libretro: 'Sony_-_PlayStation_2', firmware: 'PCSX2 / AetherSX2 / OPL' },
+    { key: 'gc', identifier: 'zoocube', platform: 'GameCube', format: 'iso', libretro: 'Nintendo_-_GameCube', firmware: 'Dolphin Emulator / Nintendont' },
+    { key: 'dc', identifier: 'DreamcastSelfBoot', platform: 'Dreamcast', format: 'cdi', libretro: 'Sega_-_Dreamcast', firmware: 'Flycast / Redream (.CDI)' },
+    { key: 'wii', identifier: 'WiiWareDLCVirtualConsole', platform: 'Wii', format: 'wad', libretro: 'Nintendo_-_Wii', firmware: 'Dolphin Emulator / Wii Homebrew (.WAD)' }
+  ];
+
+  try {
+    const metaResults = await Promise.all(
+      collections.map(async (col) => {
+        try {
+          const r = await fetch(`https://archive.org/metadata/${col.identifier}/files`, {
+            headers: { 'User-Agent': BOT_UA },
+            signal: AbortSignal.timeout(12000)
+          });
+          if (!r.ok) return { col, files: [] };
+          const json = await r.json();
+          const files = (Array.isArray(json?.result) ? json.result : [])
+            .filter((f) => {
+              const name = String(f?.name || '');
+              if (!/\.(?:7z|zip|rar|chd|iso|rvz|cdi|wad|cso|bin)$/i.test(name)) return false;
+              if (/_archive|bios|readme|extras|manual|cover/i.test(name)) return false;
+              if (Number(f?.size || 0) < 50 * 1024) return false;
+              return true;
+            });
+          return { col, files };
+        } catch {
+          return { col, files: [] };
+        }
+      })
+    );
+
+    totalAvailable = metaResults.reduce((s, m) => s + m.files.length, 0);
+
+    const picked = [];
+    if (oldLimit > 0) {
+      const cursors = metaResults.map(() => 0);
+      while (picked.length < oldLimit) {
+        let progressed = false;
+        for (let i = 0; i < metaResults.length && picked.length < oldLimit; i++) {
+          const { col, files } = metaResults[i];
+          while (cursors[i] < files.length) {
+            const f = files[cursors[i]++];
+            const clean = cleanConsoleGameTitle(f.name);
+            if (!clean || clean.length < 2) continue;
+            const id = `ia-${col.key}-${makeSlug(clean).slice(0, 40)}`;
+            if (existingIds.has(id)) continue;
+            existingIds.add(id);
+            picked.push({ col, file: f, id });
+            progressed = true;
+            break;
+          }
+        }
+        if (!progressed) break;
+      }
+    }
+
+    const batchSize = 20;
+    for (let i = 0; i < picked.length; i += batchSize) {
+      const slice = picked.slice(i, i + batchSize);
+      const built = await Promise.all(
+        slice.map(async ({ col, file, id }) => {
+          const cleanTitle = cleanConsoleGameTitle(file.name);
+          const coverUrl = await resolveLibRetroBoxArt(cleanTitle, col.libretro);
+          const sizeLabel = formatConsoleBytes(file.size);
+          const slug = ensureUniqueSlug(makeSlug(`${cleanTitle}-${col.key}`), 'ia', existingSlugs);
+          const dlUrl = `https://archive.org/download/${col.identifier}/${String(file.name).split('/').map(encodeURIComponent).join('/')}`;
+
+          return {
+            id,
+            title: cleanTitle.slice(0, 100),
+            slug,
+            cover_url: coverUrl,
+            banner_url: coverUrl,
+            short_description: `${cleanTitle} para ${col.platform} preservado no Internet Archive com download direto sem anúncios (${sizeLabel}).`,
+            description: `${cleanTitle} — imagem preservada na coleção pública ${col.identifier} do Internet Archive para ${col.platform}, pronta para download direto sem encurtadores ou pop-ups.`,
+            genres: mapGenres(cleanTitle),
+            categories: ['Internet Archive', col.platform, 'Preservação de Consoles', 'Retrô & Clássicos'],
+            release_year: 2003,
+            release_date: col.platform,
+            developer: `${col.platform} Preservation`,
+            publisher: 'Internet Archive',
+            repacker: 'Internet Archive',
+            version: `${col.platform} • ${col.format.toUpperCase()}`,
+            repack_size: sizeLabel,
+            original_size: sizeLabel,
+            crack_status: 'DRM Free',
+            crack_group: 'Internet Archive / Redump',
+            firmware: col.firmware,
+            source_origin: 'InternetArchive',
+            has_pkg_format: false,
+            has_pc_torrent: false,
+            has_pt_br_audio: false,
+            has_pt_br_subs: false,
+            download_links: [
+              {
+                id: `dl-${id}-direct`,
+                type: 'direct',
+                format: col.format,
+                platform: col.platform,
+                label: `Download Direto Internet Archive (${col.platform} • ${sizeLabel})`,
+                url: dlUrl,
+                size: sizeLabel,
+                hostName: 'Archive.org (Sem Anúncios)',
+                firmware: col.firmware
+              },
+              {
+                id: `dl-${id}-page`,
+                type: 'mirror',
+                format: col.format,
+                platform: col.platform,
+                label: 'Acervo Completo no Internet Archive',
+                url: `https://archive.org/details/${col.identifier}`,
+                size: sizeLabel,
+                hostName: 'Internet Archive'
+              }
+            ],
+            system_requirements: buildConsoleRequirements(col.platform, sizeLabel, col.firmware),
+            screenshots: [coverUrl],
+            tags: ['Internet Archive', col.platform, col.format.toUpperCase(), 'Preservação'],
+            rating: 0,
+            total_votes: 0,
+            downloads_count: 0,
+            views_count: 0,
+            is_featured: false,
+            is_trending: false,
+            platform: col.platform,
+            created_at: new Date().toISOString()
+          };
+        })
+      );
+
+      for (const row of built) {
+        rowsToInsert.push(row);
+        oldAdded++;
+      }
+    }
+  } catch (err) {
+    console.error('[InternetArchive] Erro:', err?.message);
+  }
+
+  if (rowsToInsert.length > 0) {
+    for (let i = 0; i < rowsToInsert.length; i += 25) {
+      const batch = rowsToInsert.slice(i, i + 25);
+      const { error } = await supabase.from('games').upsert(batch, { onConflict: 'id' });
+      if (error) {
+        for (const r of batch) await supabase.from('games').upsert(r, { onConflict: 'id' });
+      }
+    }
+  }
+
+  const totalNow = initialCountInDb + newAdded + oldAdded;
+  return {
+    site: 'archive_consoles',
+    repacker: 'Internet Archive',
+    platform: 'PS1 / PS2 / GC / DC / Wii',
+    typeLabel: 'ISO / CDI / WAD Direto',
+    newAdded,
+    oldAdded,
+    totalInDb: totalNow,
+    totalAvailable,
+    archiveCompleted: totalAvailable > 0 && totalNow >= totalAvailable
+  };
+}
+
+// 4) CDRomance (Traduções, Hacks, Improvements & Decomps — cdromance.com)
+function normalizeCdRomancePlatform(raw) {
+  const low = (raw || '').toLowerCase();
+  if (low.includes('ps2') || low.includes('playstation 2')) return 'PS2';
+  if (low.includes('psp')) return 'PSP';
+  if (low.includes('psx') || low.includes('ps1') || low.includes('playstation')) return 'PS1';
+  if (low.includes('3ds')) return 'Nintendo 3DS';
+  if (low.includes('nds') || low.includes('ds')) return 'NDS';
+  if (low.includes('gba') || low.includes('game boy advance')) return 'GBA';
+  if (low.includes('snes') || low.includes('super famicom') || low.includes('super nintendo')) return 'SNES';
+  if (low.includes('n64') || low.includes('nintendo 64')) return 'N64';
+  if (low.includes('gamecube') || low.includes('ngc')) return 'GameCube';
+  if (low.includes('wii')) return 'Wii';
+  if (low.includes('dreamcast')) return 'Dreamcast';
+  if (low.includes('switch')) return 'Nintendo Switch';
+  return 'Emulador';
+}
+
+async function hydrateCdRomanceEntry({ pageUrl, isNew, existingIds, existingSlugs }) {
+  const slugTail = pageUrl.replace(/^https?:\/\/cdromance\.com\//i, '').replace(/\/$/, '').split('/').pop() || '';
+  if (!slugTail) return null;
+  const id = `cdr-${makeSlug(slugTail).slice(0, 48)}`;
+  if (existingIds.has(id)) return null;
+
+  try {
+    const res = await fetch(pageUrl, { headers: { 'User-Agent': BOT_UA }, signal: AbortSignal.timeout(8000) });
+    if (!res.ok) return null;
+    const html = await res.text();
+
+    const rawTitleFull = decodeHtml(html.match(/<title>([\s\S]*?)<\/title>/i)?.[1] || '').replace(/\s*\|\s*CDRomance$/i, '').trim();
+    const platParen = rawTitleFull.match(/\(([^)]+)\)\s*$/)?.[1] || '';
+    const platform = normalizeCdRomancePlatform(platParen || html.match(/Home\s*›[^›]+›\s*([^<\n]+)/i)?.[1] || pageUrl);
+    const title = cleanConsoleGameTitle(rawTitleFull.replace(/\s*\([^)]+\)\s*$/, '')) || slugTail.replace(/-/g, ' ');
+    if (!title) return null;
+
+    const rawImgs = [...html.matchAll(/src="(\/media\/[^"]+\.(?:webp|jpg|png|jpeg))"/gi)]
+      .map(m => `https://cdromance.com${m[1]}`)
+      .filter((u, idx, arr) => !u.includes('-t.') ? true : idx > 0 && arr.length > 0);
+    const fullCover = rawImgs.find(u => !u.includes('-t.')) || rawImgs[0] || DEFAULT_CONSOLE_COVER;
+    const screenshots = rawImgs.slice(0, 4).length > 0 ? rawImgs.slice(0, 4) : [fullCover];
+
+    const extLinks = [...new Set(
+      [...html.matchAll(/href="(https?:\/\/[^"]+)"/gi)]
+        .map(m => m[1].trim())
+        .filter(u =>
+          !/cdromance\.com|fonts\.|w3\.org|gravatar|twitter\.com|x\.com|discord|patreon|ko-fi|youtube\.com/i.test(u)
+        )
+    )];
+
+    const descText = decodeHtml(
+      html.match(/name="description"\s+content="([^"]*)"/i)?.[1] ||
+      `${title} para ${platform} — tradução, hack ou melhoria preservada no acervo CDRomance.`
+    );
+
+    const downloadLinks = extLinks.slice(0, 3).map((u, idx) => ({
+      id: `dl-${id}-${idx + 1}`,
+      type: 'direct',
+      format: 'rom',
+      platform,
+      label: u.includes('github.com') ? 'Repositório Oficial do Patch (GitHub)' : `Link Direto / Patch #${idx + 1} (${platform})`,
+      url: u,
+      size: 'Patch / ROM',
+      hostName: u.includes('github.com') ? 'GitHub' : 'CDRomance Mirror'
+    }));
+
+    downloadLinks.push({
+      id: `dl-${id}-page`,
+      type: 'mirror',
+      format: 'rom',
+      platform,
+      label: `Página Oficial CDRomance (${platform})`,
+      url: pageUrl,
+      size: 'ISO / Patch',
+      hostName: 'CDRomance.com'
+    });
+
+    const isPtBr = /pt[\s-]*br|portugu[eê]s|brazil/i.test(`${rawTitleFull} ${descText}`);
+    const uniqueSlug = ensureUniqueSlug(`${makeSlug(title)}-cdr`, 'cdr', existingSlugs);
+    existingIds.add(id);
+
+    const modMatch = html.match(/Updated\s+([A-Za-z]+\s+\d+,\s+\d{4})/i)?.[1];
+    const parsedDate = modMatch ? new Date(modMatch) : new Date();
+    const createdAtIso = !Number.isNaN(parsedDate.getTime()) ? parsedDate.toISOString() : new Date().toISOString();
+
+    return {
+      isNew,
+      row: {
+        id,
+        title: title.slice(0, 100),
+        slug: uniqueSlug,
+        cover_url: fullCover,
+        banner_url: screenshots[0] || fullCover,
+        short_description: descText.slice(0, 180) + (descText.length > 180 ? '...' : ''),
+        description: descText,
+        genres: mapGenres(`${title} ${descText}`),
+        categories: ['CDRomance', platform, 'Preservação de Consoles', 'Retrô & Clássicos'],
+        release_year: parsedDate.getFullYear() || 2024,
+        release_date: createdAtIso.slice(0, 10),
+        developer: 'CDRomance Community',
+        publisher: 'CDRomance',
+        repacker: 'CDRomance',
+        version: `${platform} • Patch / Tradução`,
+        repack_size: 'Patch / ROM',
+        original_size: 'ISO / ROM',
+        crack_status: 'DRM Free',
+        crack_group: 'CDRomance Preservation',
+        firmware: platform,
+        source_origin: 'CDRomance',
+        has_pkg_format: false,
+        has_pc_torrent: false,
+        has_pt_br_audio: false,
+        has_pt_br_subs: isPtBr,
+        download_links: downloadLinks,
+        system_requirements: buildConsoleRequirements(platform, 'Patch / ROM', `Emulador ${platform}`),
+        screenshots,
+        tags: ['CDRomance', platform, 'Traduções & Hacks', ...(isPtBr ? ['PT-BR'] : [])],
+        rating: 0,
+        total_votes: 0,
+        downloads_count: 0,
+        views_count: 0,
+        is_featured: false,
+        is_trending: false,
+        platform,
+        created_at: createdAtIso
+      }
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function syncCdRomanceDatabase({ existingIds, existingSlugs, initialCountInDb, oldLimit }) {
+  const rowsToInsert = [];
+  let newAdded = 0;
+  let oldAdded = 0;
+  let totalAvailable = 7650;
+
+  try {
+    const [feedXml, smXml] = await Promise.all([
+      fetch('https://cdromance.com/feed.xml', { headers: { 'User-Agent': BOT_UA }, signal: AbortSignal.timeout(9000) })
+        .then(r => (r.ok ? r.text() : '')).catch(() => ''),
+      fetch('https://cdromance.com/sitemap-database.xml', { headers: { 'User-Agent': BOT_UA }, signal: AbortSignal.timeout(12000) })
+        .then(r => (r.ok ? r.text() : '')).catch(() => '')
+    ]);
+
+    const feedLinks = [...feedXml.matchAll(/<link>(https:\/\/cdromance\.com\/(?:translations|hacks|improvements|decomps|ports)\/[^<]+)<\/link>/gi)].map(m => m[1].trim());
+    const dbLinks = [...smXml.matchAll(/<loc>(https:\/\/cdromance\.com\/[^<]+)<\/loc>/gi)].map(m => m[1].trim());
+    if (dbLinks.length > 0) totalAvailable = dbLinks.length;
+
+    const toFetch = [];
+    const seenCandidate = new Set();
+
+    if (initialCountInDb > 0) {
+      for (const u of feedLinks) {
+        const slugTail = u.replace(/^https?:\/\/cdromance\.com\//i, '').replace(/\/$/, '').split('/').pop() || '';
+        const id = `cdr-${makeSlug(slugTail).slice(0, 48)}`;
+        if (!existingIds.has(id) && !seenCandidate.has(u)) {
+          seenCandidate.add(u);
+          toFetch.push({ url: u, isNew: true });
+        }
+      }
+    }
+
+    if (oldLimit > 0) {
+      for (const u of dbLinks) {
+        if (toFetch.filter(x => !x.isNew).length >= oldLimit) break;
+        const slugTail = u.replace(/^https?:\/\/cdromance\.com\//i, '').replace(/\/$/, '').split('/').pop() || '';
+        const id = `cdr-${makeSlug(slugTail).slice(0, 48)}`;
+        if (existingIds.has(id) || seenCandidate.has(u)) continue;
+        seenCandidate.add(u);
+        toFetch.push({ url: u, isNew: false });
+      }
+    }
+
+    const batchSize = 15;
+    for (let i = 0; i < toFetch.length; i += batchSize) {
+      const batch = toFetch.slice(i, i + batchSize);
+      const res = await Promise.all(
+        batch.map(item => hydrateCdRomanceEntry({ pageUrl: item.url, isNew: item.isNew, existingIds, existingSlugs }))
+      );
+      for (const built of res) {
+        if (!built) continue;
+        rowsToInsert.push(built.row);
+        if (built.isNew) newAdded++;
+        else oldAdded++;
+      }
+    }
+  } catch (err) {
+    console.error('[CDRomance] Erro:', err?.message);
+  }
+
+  if (rowsToInsert.length > 0) {
+    for (let i = 0; i < rowsToInsert.length; i += 25) {
+      const batch = rowsToInsert.slice(i, i + 25);
+      const { error } = await supabase.from('games').upsert(batch, { onConflict: 'id' });
+      if (error) {
+        for (const r of batch) await supabase.from('games').upsert(r, { onConflict: 'id' });
+      }
+    }
+  }
+
+  const totalNow = initialCountInDb + newAdded + oldAdded;
+  return {
+    site: 'cdromance',
+    repacker: 'CDRomance',
+    platform: 'PS1 / PS2 / PSP / SNES / GBA',
+    typeLabel: 'Traduções & Hacks',
+    newAdded,
+    oldAdded,
+    totalInDb: totalNow,
+    totalAvailable,
+    archiveCompleted: totalNow >= totalAvailable
+  };
+}
+
+// 5) RomsLab (Nintendo Switch NSP / XCI / NSZ — WordPress REST API + Blur Automático +18)
+async function hydrateRomsLabPostCli(wpPost, isNew, existingIds, existingSlugs) {
+  const postId = Number(wpPost?.id || 0);
+  const postUrl = String(wpPost?.link || '').trim();
+  if (!postId || !postUrl) return null;
+  const id = `romslab-${postId}`;
+  if (existingIds.has(id)) return null;
+
+  try {
+    const rawTitle = decodeHtml(wpPost?.title?.rendered || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    const cleanTitle = cleanConsoleGameTitle(rawTitle);
+    if (!cleanTitle) return null;
+
+    const pageRes = await fetch(postUrl, { headers: { 'User-Agent': BOT_UA }, signal: AbortSignal.timeout(9000) }).catch(() => null);
+    const fullHtml = pageRes && pageRes.ok ? await pageRes.text() : '';
+    const contentHtml = String(wpPost?.content?.rendered || fullHtml);
+
+    const extUrls = [...new Set(
+      [...fullHtml.matchAll(/href="(https?:\/\/[^"]+)"/gi)]
+        .map(m => m[1].trim())
+        .filter(u =>
+          /(?:datanodes\.to|filekeeper\.net|pixeldrain\.com|buzzheavier\.com|gofile\.io|mega\.nz|mediafire\.com|1fichier\.com|megaup\.net|vikingfile|akirabox)/i.test(u)
+        )
+    )];
+    if (extUrls.length === 0) return null;
+
+    const sizeMatch = fullHtml.match(/(?:File\s*Size|Size)\s*:?\s*<\/strong>\s*([^<\n]+)/i)?.[1]
+      || contentHtml.match(/([\d.,]+\s*(?:GB|MB))/i)?.[1];
+    const sizeLabel = sizeMatch ? sizeMatch.trim().toUpperCase() : '2.5 GB';
+
+    const downloadLinks = extUrls.slice(0, 4).map((u, idx) => {
+      const low = u.toLowerCase();
+      const hostName = low.includes('datanodes')
+        ? 'DataNodes'
+        : low.includes('filekeeper')
+        ? 'FileKeeper'
+        : low.includes('pixeldrain')
+        ? 'PixelDrain'
+        : low.includes('buzzheavier')
+        ? 'Buzzheavier'
+        : low.includes('1fichier')
+        ? '1Fichier'
+        : low.includes('mega.nz')
+        ? 'MEGA'
+        : 'Mirror Direto';
+      const fmt = /\.xci/i.test(u) ? 'xci' : /\.nsz/i.test(u) ? 'nsz' : 'nsp';
+      return {
+        id: `dl-${id}-${idx + 1}`,
+        type: idx === 0 ? 'direct' : 'mirror',
+        format: fmt,
+        platform: 'Nintendo Switch',
+        label: `Nintendo Switch (${fmt.toUpperCase()}) • ${hostName}`,
+        url: u,
+        size: sizeLabel,
+        hostName,
+        firmware: 'Atmosphere / Ryujinx / Sudachi'
+      };
+    });
+
+    const isAdult = CONSOLE_ADULT_RX.test(`${rawTitle} ${postUrl} ${wpPost?.excerpt?.rendered || ''}`);
+    const featuredCover = wpPost?._embedded?.['wp:featuredmedia']?.[0]?.source_url || DEFAULT_CONSOLE_COVER;
+    const genreTerms = (wpPost?._embedded?.['wp:term'] || []).flat().map(t => decodeHtml(t?.name || '')).join(' ');
+    const genres = [...mapGenres(`${cleanTitle} ${genreTerms}`), ...(isAdult ? ['Adulto 18+'] : [])];
+
+    const createdIso = toUtcIso(wpPost);
+    const pubDate = new Date(createdIso);
+    const slugBase = makeSlug(String(wpPost.slug || cleanTitle).replace(/-switch-nsp.*$/i, ''));
+    const uniqueSlug = ensureUniqueSlug(`${slugBase}-switch`, 'rl', existingSlugs);
+    existingIds.add(id);
+
+    return {
+      isNew,
+      row: {
+        id,
+        title: cleanTitle.slice(0, 100),
+        slug: uniqueSlug,
+        cover_url: featuredCover,
+        banner_url: featuredCover,
+        short_description: `${cleanTitle} para Nintendo Switch (NSP/XCI) via RomsLab${isAdult ? ' (Adulto +18)' : ''}.`,
+        description: `${cleanTitle} — dump completo para Nintendo Switch (compatível com console Atmosphere CFW e emuladores Ryujinx/Sudachi) com mirrors diretos verificados.`,
+        genres,
+        categories: ['RomsLab', 'Nintendo', 'Nintendo Switch', ...(isAdult ? ['Adulto 18+'] : ['Lançamentos'])],
+        release_year: pubDate.getFullYear() || 2026,
+        release_date: createdIso.slice(0, 10),
+        developer: 'Nintendo Switch Release',
+        publisher: 'RomsLab',
+        repacker: 'RomsLab',
+        version: isAdult ? 'Switch NSP/XCI (+18)' : 'Switch NSP / XCI',
+        repack_size: sizeLabel,
+        original_size: sizeLabel,
+        crack_status: 'DRM Free',
+        crack_group: 'RomsLab Switch Scene',
+        firmware: 'Atmosphere / Ryujinx / Sudachi',
+        source_origin: 'RomsLab',
+        has_pkg_format: false,
+        has_pc_torrent: false,
+        has_pt_br_audio: false,
+        has_pt_br_subs: /pt-br|portuguese/i.test(contentHtml),
+        download_links: downloadLinks,
+        system_requirements: buildConsoleRequirements('Nintendo Switch', sizeLabel, 'Atmosphere / Ryujinx / Sudachi'),
+        screenshots: [featuredCover],
+        tags: ['RomsLab', 'Nintendo Switch', 'NSP', ...(isAdult ? ['Adulto 18+'] : [])],
+        rating: 0,
+        total_votes: 0,
+        downloads_count: 0,
+        views_count: 0,
+        is_featured: false,
+        is_trending: false,
+        platform: 'Nintendo Switch',
+        created_at: createdIso
+      }
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function syncRomsLabSwitch({ existingIds, existingSlugs, oldestCursorIso, initialCountInDb, oldLimit }) {
+  const rowsToInsert = [];
+  let newAdded = 0;
+  let oldAdded = 0;
+  let totalAvailable = 6900;
+  let archiveCompleted = false;
+
+  try {
+    const recentCandidates = [];
+    if (initialCountInDb > 0) {
+      const recentRes = await fetchJsonSafe('https://romslab.com/wp-json/wp/v2/posts?per_page=40&page=1&_embed=1');
+      if (recentRes.ok && Array.isArray(recentRes.data)) {
+        const wpTotal = Number(recentRes.headers.get('x-wp-total') || 0);
+        if (wpTotal > 0) totalAvailable = wpTotal;
+        for (const post of recentRes.data) {
+          if (existingIds.has(`romslab-${post.id}`)) break;
+          recentCandidates.push({ post, isNew: true });
+        }
+      }
+    }
+
+    if (oldLimit > 0) {
+      let cursor = oldestCursorIso ? toWpIsoNoMs(oldestCursorIso) : null;
+      for (let reqPage = 1; reqPage <= 3 && recentCandidates.filter(c => !c.isNew).length < oldLimit; reqPage++) {
+        const url = cursor
+          ? `https://romslab.com/wp-json/wp/v2/posts?per_page=100&before=${encodeURIComponent(cursor)}&_embed=1`
+          : `https://romslab.com/wp-json/wp/v2/posts?per_page=100&page=${reqPage}&_embed=1`;
+        const oldRes = await fetchJsonSafe(url);
+        if (!oldRes.ok || !Array.isArray(oldRes.data) || oldRes.data.length === 0) {
+          if (oldRes.status === 400) archiveCompleted = true;
+          break;
+        }
+        const wpTotal = Number(oldRes.headers.get('x-wp-total') || 0);
+        if (wpTotal > 0) totalAvailable = wpTotal;
+
+        let oldestInBatch = null;
+        for (const post of oldRes.data) {
+          const postIso = toUtcIso(post);
+          if (!oldestInBatch || new Date(postIso).getTime() < new Date(oldestInBatch).getTime()) {
+            oldestInBatch = postIso;
+          }
+          if (recentCandidates.filter(c => !c.isNew).length >= oldLimit) continue;
+          if (existingIds.has(`romslab-${post.id}`)) continue;
+          recentCandidates.push({ post, isNew: false });
+        }
+        if (!oldestInBatch || oldestInBatch === cursor || oldRes.data.length < 100) break;
+        cursor = toWpIsoNoMs(oldestInBatch);
+      }
+    }
+
+    const batchSize = 15;
+    for (let i = 0; i < recentCandidates.length; i += batchSize) {
+      const batch = recentCandidates.slice(i, i + batchSize);
+      const hydrated = await Promise.all(
+        batch.map(item => hydrateRomsLabPostCli(item.post, item.isNew, existingIds, existingSlugs))
+      );
+      for (const built of hydrated) {
+        if (!built) continue;
+        rowsToInsert.push(built.row);
+        if (built.isNew) newAdded++;
+        else oldAdded++;
+      }
+    }
+  } catch (err) {
+    console.error('[RomsLab] Erro:', err?.message);
+  }
+
+  if (rowsToInsert.length > 0) {
+    for (let i = 0; i < rowsToInsert.length; i += 25) {
+      const batch = rowsToInsert.slice(i, i + 25);
+      const { error } = await supabase.from('games').upsert(batch, { onConflict: 'id' });
+      if (error) {
+        for (const r of batch) await supabase.from('games').upsert(r, { onConflict: 'id' });
+      }
+    }
+  }
+
+  const totalNow = initialCountInDb + newAdded + oldAdded;
+  return {
+    site: 'romslab_switch',
+    repacker: 'RomsLab',
+    platform: 'Nintendo Switch',
+    typeLabel: 'Switch NSP / XCI',
+    newAdded,
+    oldAdded,
+    totalInDb: totalNow,
+    totalAvailable,
+    archiveCompleted: archiveCompleted || totalNow >= totalAvailable
   };
 }
 
@@ -3109,9 +3930,7 @@ function classifyBucketNode(row) {
   const cats = Array.isArray(row.categories) ? row.categories.map(c => String(c).toLowerCase()) : [];
   const ver = String(row.version || '').toLowerCase();
 
-  if (id.startsWith('zuko-ps1-') || (rep.includes('Zuko') && plat === 'ps1')) return 'zuko_ps1';
-  if (id.startsWith('zuko-ps2-') || (rep.includes('Zuko') && plat === 'ps2')) return 'zuko_ps2';
-  if (id.startsWith('zuko-ps3-') || (rep.includes('Zuko') && plat === 'ps3')) return 'zuko_ps3';
+  if (isBlockedScraperSourceNode(id) || isBlockedScraperSourceNode(rep)) return 'blocked_legacy';
 
   if (rep === 'FitGirl Repack') {
     if (id.startsWith('fg-switch-') || plat.includes('switch') || cats.includes('nintendo switch') || cats.includes('switch')) {
@@ -3134,15 +3953,24 @@ function classifyBucketNode(row) {
     return cats.includes('adulto 18+') || ver.includes('+18') ? 'repacklab_adult' : 'repacklab_normal';
   }
   if (rep === 'dos.games (MS-DOS)' || id.startsWith('dos-')) return 'dos_msdos';
+  if (rep === 'NoPayStation' || id.startsWith('nps-')) return 'nopaystation';
+  if (rep === 'hShop (3DS)' || id.startsWith('hshop-')) return 'hshop_3ds';
+  if (rep === 'Internet Archive' || id.startsWith('ia-')) return 'archive_consoles';
+  if (rep === 'CDRomance' || id.startsWith('cdr-')) return 'cdromance';
+  if (rep === 'RomsLab' || id.startsWith('romslab-')) return 'romslab_switch';
   return rep || 'other';
 }
 
-export async function runDailyBackfill(requestedOldLimit = 10) {
+export async function runDailyBackfill(requestedOldLimit = 10, requestedConsoleOldLimit = 100, consolesOnly = false) {
   const isBackfillActive = Date.now() <= Date.parse(BACKFILL_DEADLINE_ISO);
   const oldLimit = isBackfillActive ? Math.max(0, requestedOldLimit) : 0;
+  const consoleOldLimit = isBackfillActive ? Math.max(0, requestedConsoleOldLimit) : 0;
+
   console.log(
     isBackfillActive
-      ? `⏰ [REGRA DIÁRIA] Ativa até 31/12/2026: Buscando TODOS os novos + ${oldLimit} antigos por dia PARA CADA plataforma e tipo (16 categorias)...`
+      ? consolesOnly
+        ? `🎮 [CONSOLES] Buscando TODOS os novos + ${consoleOldLimit} antigos em cada um dos 5 repositórios de consoles...`
+        : `⏰ [REGRA DIÁRIA] Ativa até 31/12/2026: PC/MS-DOS (+${oldLimit}/dia) + 5 Repositórios de Consoles (+${consoleOldLimit}/dia cada) + Todos os novos sempre.`
       : `⏰ [REGRA DIÁRIA] Pós-31/12/2026: Buscando APENAS TODOS os jogos novos por plataforma e tipo...`
   );
 
@@ -3150,7 +3978,6 @@ export async function runDailyBackfill(requestedOldLimit = 10) {
   const existingSlugs = new Set();
   const countByBucket = {};
   const oldestByBucket = {};
-  const maxZukoIdByPlat = { PS1: 0, PS2: 0, PS3: 0 };
 
   let from = 0;
   while (true) {
@@ -3170,232 +3997,240 @@ export async function runDailyBackfill(requestedOldLimit = 10) {
           oldestByBucket[bucket] = row.created_at;
         }
       }
-      const zMatch = String(row.id || '').match(/^zuko-(ps[123])-(\d+)$/i);
-      if (zMatch) {
-        const pKey = zMatch[1].toUpperCase();
-        maxZukoIdByPlat[pKey] = Math.max(maxZukoIdByPlat[pKey], Number(zMatch[2]));
-      }
     }
     if (data.length < 1000) break;
     from += 1000;
   }
 
+  let tableReport = {};
+
+  if (!consolesOnly) {
+    const [
+      fgPc,
+      fgSwitch,
+      dodi,
+      bgPorts,
+      bgRepacks,
+      fourf,
+      igg,
+      repackLabNormal,
+      repackLabAdult
+    ] = await Promise.all([
+      syncSite({
+        siteKey: 'fitgirl_pc',
+        repackerName: 'FitGirl Repack',
+        platformLabel: 'PC',
+        typeLabel: 'Repacks PC',
+        slugSuffix: 'fg',
+        apiBase: 'https://fitgirl-repacks.site/wp-json/wp/v2/posts',
+        extraQuery: '&categories_exclude=41,42,43,330',
+        useEmbed: false,
+        parser: parseFitGirlPost,
+        existingIds,
+        existingSlugs,
+        oldestCursorIso: oldestByBucket['fitgirl_pc'] || null,
+        initialCountInDb: countByBucket['fitgirl_pc'] || 0,
+        oldLimit
+      }),
+      syncSite({
+        siteKey: 'fitgirl_switch',
+        repackerName: 'FitGirl Repack',
+        platformLabel: 'Nintendo Switch',
+        typeLabel: 'Switch Emulated',
+        slugSuffix: 'fg-switch',
+        apiBase: 'https://fitgirl-repacks.site/wp-json/wp/v2/posts',
+        extraQuery: '&categories=43',
+        useEmbed: false,
+        parser: parseFitGirlSwitchPost,
+        existingIds,
+        existingSlugs,
+        oldestCursorIso: oldestByBucket['fitgirl_switch'] || null,
+        initialCountInDb: countByBucket['fitgirl_switch'] || 0,
+        oldLimit
+      }),
+      syncSite({
+        siteKey: 'dodi',
+        repackerName: 'DODI Repack',
+        platformLabel: 'PC',
+        typeLabel: 'Repacks PC',
+        slugSuffix: 'dodi',
+        apiBase: 'https://dodi-repacks.site/wp-json/wp/v2/posts',
+        useEmbed: false,
+        parser: parseDodiPost,
+        existingIds,
+        existingSlugs,
+        oldestCursorIso: oldestByBucket['dodi_pc'] || null,
+        initialCountInDb: countByBucket['dodi_pc'] || 0,
+        oldLimit
+      }),
+      syncBrotherGameSite({
+        modeType: 'ports',
+        existingIds,
+        existingSlugs,
+        oldestCursorIso: oldestByBucket['brothergame_ports'] || null,
+        initialCountInDb: countByBucket['brothergame_ports'] || 0,
+        oldLimit
+      }),
+      syncBrotherGameSite({
+        modeType: 'repacks',
+        existingIds,
+        existingSlugs,
+        oldestCursorIso: oldestByBucket['brothergame_repacks'] || null,
+        initialCountInDb: countByBucket['brothergame_repacks'] || 0,
+        oldLimit
+      }),
+      syncSite({
+        siteKey: '4fnet',
+        repackerName: '4FNet',
+        platformLabel: 'PC',
+        typeLabel: 'Links Diretos PC',
+        slugSuffix: '4fnet',
+        apiBase: 'https://www.4fnet.org/wp-json/wp/v2/posts',
+        useEmbed: true,
+        parser: parseFourFNetPost,
+        existingIds,
+        existingSlugs,
+        oldestCursorIso: oldestByBucket['4fnet_pc'] || null,
+        initialCountInDb: countByBucket['4fnet_pc'] || 0,
+        oldLimit
+      }),
+      syncIggGamesSite({
+        existingIds,
+        existingSlugs,
+        oldestCursorIso: oldestByBucket['igg_pc'] || null,
+        initialCountInDb: countByBucket['igg_pc'] || 0,
+        oldLimit
+      }),
+      syncRepackLabTypeSite({
+        modeType: 'normal',
+        existingIds,
+        existingSlugs,
+        oldestCursorIso: oldestByBucket['repacklab_normal'] || null,
+        initialCountInDb: countByBucket['repacklab_normal'] || 0,
+        oldLimit
+      }),
+      syncRepackLabTypeSite({
+        modeType: 'adult',
+        existingIds,
+        existingSlugs,
+        oldestCursorIso: oldestByBucket['repacklab_adult'] || null,
+        initialCountInDb: countByBucket['repacklab_adult'] || 0,
+        oldLimit
+      })
+    ]);
+
+    const [
+      igruhaRepack,
+      igruhaPortable,
+      igruhaGog,
+      dos
+    ] = await Promise.all([
+      syncRepackIgruhaTypeSite({
+        typeKey: 'repack',
+        existingIds,
+        existingSlugs,
+        initialCountInDb: countByBucket['igruha_repack'] || 0,
+        oldLimit
+      }),
+      syncRepackIgruhaTypeSite({
+        typeKey: 'portable',
+        existingIds,
+        existingSlugs,
+        initialCountInDb: countByBucket['igruha_portable'] || 0,
+        oldLimit
+      }),
+      syncRepackIgruhaTypeSite({
+        typeKey: 'gog',
+        existingIds,
+        existingSlugs,
+        initialCountInDb: countByBucket['igruha_gog'] || 0,
+        oldLimit
+      }),
+      syncDosGamesSite({
+        existingIds,
+        existingSlugs,
+        initialCountInDb: countByBucket['dos_msdos'] || 0,
+        oldLimit
+      })
+    ]);
+
+    tableReport = {
+      'FitGirl (PC)': fgPc,
+      'FitGirl (Switch)': fgSwitch,
+      'DODI (PC)': dodi,
+      'Brother Game (Ports)': bgPorts,
+      'Brother Game (Repacks)': bgRepacks,
+      '4FNet (PC)': fourf,
+      'IGG-Games (PC)': igg,
+      'Igruha (Repacks)': igruhaRepack,
+      'Igruha (Portable)': igruhaPortable,
+      'Igruha (GOG)': igruhaGog,
+      'RepackLab (Normal)': repackLabNormal,
+      'RepackLab (+18)': repackLabAdult,
+      'dos.games (MS-DOS)': dos
+    };
+  }
+
   const [
-    fgPc,
-    fgSwitch,
-    dodi,
-    bgPorts,
-    bgRepacks,
-    fourf,
-    igg,
-    repackLabNormal,
-    repackLabAdult
+    nps,
+    hshop,
+    archiveConsoles,
+    cdromance,
+    romslab
   ] = await Promise.all([
-    syncSite({
-      siteKey: 'fitgirl_pc',
-      repackerName: 'FitGirl Repack',
-      platformLabel: 'PC',
-      typeLabel: 'Repacks PC',
-      slugSuffix: 'fg',
-      apiBase: 'https://fitgirl-repacks.site/wp-json/wp/v2/posts',
-      extraQuery: '&categories_exclude=41,42,43,330',
-      useEmbed: false,
-      parser: parseFitGirlPost,
+    syncNoPayStationConsole({
       existingIds,
       existingSlugs,
-      oldestCursorIso: oldestByBucket['fitgirl_pc'] || null,
-      initialCountInDb: countByBucket['fitgirl_pc'] || 0,
-      oldLimit
+      initialCountInDb: countByBucket['nopaystation'] || 0,
+      oldLimit: consoleOldLimit
     }),
-    syncSite({
-      siteKey: 'fitgirl_switch',
-      repackerName: 'FitGirl Repack',
-      platformLabel: 'Nintendo Switch',
-      typeLabel: 'Switch Emulated',
-      slugSuffix: 'fg-switch',
-      apiBase: 'https://fitgirl-repacks.site/wp-json/wp/v2/posts',
-      extraQuery: '&categories=43',
-      useEmbed: false,
-      parser: parseFitGirlSwitchPost,
+    syncHShop3ds({
       existingIds,
       existingSlugs,
-      oldestCursorIso: oldestByBucket['fitgirl_switch'] || null,
-      initialCountInDb: countByBucket['fitgirl_switch'] || 0,
-      oldLimit
+      initialCountInDb: countByBucket['hshop_3ds'] || 0,
+      oldLimit: consoleOldLimit
     }),
-    syncSite({
-      siteKey: 'dodi',
-      repackerName: 'DODI Repack',
-      platformLabel: 'PC',
-      typeLabel: 'Repacks PC',
-      slugSuffix: 'dodi',
-      apiBase: 'https://dodi-repacks.site/wp-json/wp/v2/posts',
-      useEmbed: false,
-      parser: parseDodiPost,
+    syncInternetArchiveConsoles({
       existingIds,
       existingSlugs,
-      oldestCursorIso: oldestByBucket['dodi_pc'] || null,
-      initialCountInDb: countByBucket['dodi_pc'] || 0,
-      oldLimit
+      initialCountInDb: countByBucket['archive_consoles'] || 0,
+      oldLimit: consoleOldLimit
     }),
-    syncBrotherGameSite({
-      modeType: 'ports',
+    syncCdRomanceDatabase({
       existingIds,
       existingSlugs,
-      oldestCursorIso: oldestByBucket['brothergame_ports'] || null,
-      initialCountInDb: countByBucket['brothergame_ports'] || 0,
-      oldLimit
+      initialCountInDb: countByBucket['cdromance'] || 0,
+      oldLimit: consoleOldLimit
     }),
-    syncBrotherGameSite({
-      modeType: 'repacks',
+    syncRomsLabSwitch({
       existingIds,
       existingSlugs,
-      oldestCursorIso: oldestByBucket['brothergame_repacks'] || null,
-      initialCountInDb: countByBucket['brothergame_repacks'] || 0,
-      oldLimit
-    }),
-    syncSite({
-      siteKey: '4fnet',
-      repackerName: '4FNet',
-      platformLabel: 'PC',
-      typeLabel: 'Links Diretos PC',
-      slugSuffix: '4fnet',
-      apiBase: 'https://www.4fnet.org/wp-json/wp/v2/posts',
-      useEmbed: true,
-      parser: parseFourFNetPost,
-      existingIds,
-      existingSlugs,
-      oldestCursorIso: oldestByBucket['4fnet_pc'] || null,
-      initialCountInDb: countByBucket['4fnet_pc'] || 0,
-      oldLimit
-    }),
-    syncIggGamesSite({
-      existingIds,
-      existingSlugs,
-      oldestCursorIso: oldestByBucket['igg_pc'] || null,
-      initialCountInDb: countByBucket['igg_pc'] || 0,
-      oldLimit
-    }),
-    syncRepackLabTypeSite({
-      modeType: 'normal',
-      existingIds,
-      existingSlugs,
-      oldestCursorIso: oldestByBucket['repacklab_normal'] || null,
-      initialCountInDb: countByBucket['repacklab_normal'] || 0,
-      oldLimit
-    }),
-    syncRepackLabTypeSite({
-      modeType: 'adult',
-      existingIds,
-      existingSlugs,
-      oldestCursorIso: oldestByBucket['repacklab_adult'] || null,
-      initialCountInDb: countByBucket['repacklab_adult'] || 0,
-      oldLimit
+      oldestCursorIso: oldestByBucket['romslab_switch'] || null,
+      initialCountInDb: countByBucket['romslab_switch'] || 0,
+      oldLimit: consoleOldLimit
     })
   ]);
 
-  const zukoHomeHtml = await fetch('https://thezukostore.com/', {
-    headers: { 'User-Agent': BOT_UA },
-    signal: AbortSignal.timeout(8000)
-  })
-    .then(r => (r.ok ? r.text() : ''))
-    .catch(() => '');
-
-  const [
-    igruhaRepack,
-    igruhaPortable,
-    igruhaGog,
-    zukoPs1,
-    zukoPs2,
-    zukoPs3,
-    dos
-  ] = await Promise.all([
-    syncRepackIgruhaTypeSite({
-      typeKey: 'repack',
-      existingIds,
-      existingSlugs,
-      initialCountInDb: countByBucket['igruha_repack'] || 0,
-      oldLimit
-    }),
-    syncRepackIgruhaTypeSite({
-      typeKey: 'portable',
-      existingIds,
-      existingSlugs,
-      initialCountInDb: countByBucket['igruha_portable'] || 0,
-      oldLimit
-    }),
-    syncRepackIgruhaTypeSite({
-      typeKey: 'gog',
-      existingIds,
-      existingSlugs,
-      initialCountInDb: countByBucket['igruha_gog'] || 0,
-      oldLimit
-    }),
-    syncZukoConsolePlatformSite({
-      consolePlat: 'PS1',
-      phpFile: 'ps1.php',
-      zukoHomeHtml,
-      existingIds,
-      existingSlugs,
-      maxSeenNumericId: maxZukoIdByPlat.PS1,
-      initialCountInDb: countByBucket['zuko_ps1'] || 0,
-      oldLimit
-    }),
-    syncZukoConsolePlatformSite({
-      consolePlat: 'PS2',
-      phpFile: 'ps2.php',
-      zukoHomeHtml,
-      existingIds,
-      existingSlugs,
-      maxSeenNumericId: maxZukoIdByPlat.PS2,
-      initialCountInDb: countByBucket['zuko_ps2'] || 0,
-      oldLimit
-    }),
-    syncZukoConsolePlatformSite({
-      consolePlat: 'PS3',
-      phpFile: 'ps3.php',
-      zukoHomeHtml,
-      existingIds,
-      existingSlugs,
-      maxSeenNumericId: maxZukoIdByPlat.PS3,
-      initialCountInDb: countByBucket['zuko_ps3'] || 0,
-      oldLimit
-    }),
-    syncDosGamesSite({
-      existingIds,
-      existingSlugs,
-      initialCountInDb: countByBucket['dos_msdos'] || 0,
-      oldLimit
-    })
-  ]);
-
-  const tableReport = {
-    'FitGirl (PC)': fgPc,
-    'FitGirl (Switch)': fgSwitch,
-    'DODI (PC)': dodi,
-    'Brother Game (Ports)': bgPorts,
-    'Brother Game (Repacks)': bgRepacks,
-    '4FNet (PC)': fourf,
-    'IGG-Games (PC)': igg,
-    'Igruha (Repacks)': igruhaRepack,
-    'Igruha (Portable)': igruhaPortable,
-    'Igruha (GOG)': igruhaGog,
-    'RepackLab (Normal)': repackLabNormal,
-    'RepackLab (+18)': repackLabAdult,
-    'PlayStation PS1': zukoPs1,
-    'PlayStation PS2': zukoPs2,
-    'PlayStation PS3': zukoPs3,
-    'dos.games (MS-DOS)': dos
+  tableReport = {
+    ...tableReport,
+    'NoPayStation (PS3/Vita/PSP/PS1)': nps,
+    'hShop (Nintendo 3DS)': hshop,
+    'Internet Archive (Consoles)': archiveConsoles,
+    'CDRomance (Retro/Hacks)': cdromance,
+    'RomsLab (Switch NSP/XCI)': romslab
   };
   console.table(tableReport);
 
   const totalAdded = Object.values(tableReport).reduce((sum, s) => sum + s.newAdded + s.oldAdded, 0);
-  console.log(`🎉 Regra diária concluída! Total adicionado: ${totalAdded} jogo(s) em 16 plataformas & tipos. (Backfill antigos ativo até 31/12/2026: ${isBackfillActive})`);
+  console.log(`🎉 Regra diária concluída! Total adicionado: ${totalAdded} jogo(s) em ${Object.keys(tableReport).length} categorias/portais. (Backfill antigos ativo até 31/12/2026: ${isBackfillActive})`);
   return { ...tableReport, totalAdded, backfillActive: isBackfillActive, backfillEndsAt: BACKFILL_DEADLINE_ISO };
 }
 
 if (process.argv[1] && process.argv[1].endsWith('sync-daily-backfill.js')) {
   const oldArg = process.argv.find(a => a.startsWith('--old-limit='));
+  const consoleArg = process.argv.find(a => a.startsWith('--console-limit='));
+  const consolesOnly = process.argv.includes('--consoles-only');
   const oldLimit = oldArg ? Math.max(0, Number(oldArg.split('=')[1])) : 10;
-  runDailyBackfill(oldLimit);
+  const consoleLimit = consoleArg ? Math.max(0, Number(consoleArg.split('=')[1])) : 100;
+  runDailyBackfill(oldLimit, consoleLimit, consolesOnly);
 }

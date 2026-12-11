@@ -290,7 +290,32 @@ export const GameCard: React.FC<GameCardProps> = ({ game, rank }) => {
           {/* Categories / Format indicators */}
           <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 mb-1">
             <span className="font-semibold uppercase tracking-wider text-cyan-600 dark:text-cyan-400 text-[10px]">
-              {game.categories[0] || 'Jogo Completo'}
+              {(() => {
+                const isIgruha =
+                  game.sourceOrigin === 'Repack-Igruha' ||
+                  game.id.startsWith('igruha-') ||
+                  game.repackInfo.repacker.toLowerCase().includes('igruha');
+                if (isIgruha) {
+                  const verLower = (game.repackInfo?.version || '').toLowerCase();
+                  if (
+                    game.categories.some(c => c.toLowerCase() === 'portable') ||
+                    game.tags.some(tag => tag.toLowerCase() === 'portable') ||
+                    verLower.includes('portable')
+                  ) {
+                    return 'Portable • Sem Instalar';
+                  }
+                  if (
+                    game.categories.some(c => c.toLowerCase() === 'gog') ||
+                    game.tags.some(tag => tag.toLowerCase() === 'gog') ||
+                    (game.repackInfo?.crackGroup || '').toLowerCase() === 'gog' ||
+                    verLower.includes('gog')
+                  ) {
+                    return 'GOG • DRM-Free';
+                  }
+                  return 'Repack • Torrent';
+                }
+                return game.categories[0] || 'Jogo Completo';
+              })()}
             </span>
             <div className="flex items-center gap-1.5">
               {game.titleId && (

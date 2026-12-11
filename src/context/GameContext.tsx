@@ -24,7 +24,7 @@ import {
 } from '../services/supabaseClient';
 import { sanitizeMagnetLink } from '../utils/magnetUtils';
 import { getGameCover, getGameBanner, DEFAULT_GAME_COVER, DEFAULT_GAME_BANNER } from '../utils/imageUtils';
-import { filterOutRiotPixels, isRiotPixelsLink } from '../utils/linkFilters';
+import { filterOutRiotPixels, isRiotPixelsLink, isBlockedSourceGame, isBlockedSourceText } from '../utils/linkFilters';
 import { updateBrowserUrlForHome } from '../services/urlRoutingService';
 import {
   AdultGateStatus,
@@ -356,7 +356,9 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     }
 
-    const cleanedList = Array.from(dedupMap.values()).map(g => {
+    const cleanedList = Array.from(dedupMap.values())
+      .filter(g => !isBlockedSourceGame(g))
+      .map(g => {
       const realVote = userVotesMap[g.id];
       const stat = localStats[g.id];
       const withoutRiotPixels = filterOutRiotPixels(g.downloadLinks || []);
@@ -498,7 +500,9 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const localStats = loadStoredGameStats();
           const prevMap = new Map<string, Game>(prev.map(pg => [pg.id, pg]));
 
-          const sanitizedRemote = remoteGames.map(g => {
+          const sanitizedRemote = remoteGames
+            .filter(g => !isBlockedSourceGame(g))
+            .map(g => {
             const realVote = userVotesMap[g.id];
             const stat = localStats[g.id];
             const prevGame = prevMap.get(g.id);
@@ -1156,9 +1160,16 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Game management actions
   const addGame = (newGame: Game) => {
+    if (isBlockedSourceGame(newGame) || isBlockedSourceText(newGame.originalTrackerUrl)) {
+      console.warn('Tentativa bloqueada de incluir conteúdo da fonte TheZukoStore.');
+      return;
+    }
+
+    const cleanLinks = filterOutRiotPixels(newGame.downloadLinks || []);
     const finalizedGame: Game = {
       ...newGame,
-      downloadLinks: filterOutRiotPixels(newGame.downloadLinks || []),
+      sourceOrigin: isBlockedSourceText(newGame.sourceOrigin) ? 'Tapochek.net' : newGame.sourceOrigin,
+      downloadLinks: cleanLinks,
       _isSummary: false
     };
 
@@ -1184,8 +1195,13 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const updateGame = (updatedGame: Game) => {
+    if (isBlockedSourceGame(updatedGame)) {
+      console.warn('Atualização bloqueada: fonte TheZukoStore foi descontinuada.');
+      return;
+    }
     const cleaned: Game = {
       ...updatedGame,
+      sourceOrigin: isBlockedSourceText(updatedGame.sourceOrigin) ? 'Tapochek.net' : updatedGame.sourceOrigin,
       downloadLinks: filterOutRiotPixels(updatedGame.downloadLinks || []),
       _isSummary: false
     };

@@ -192,10 +192,30 @@ const MainContent: React.FC = () => {
           if (filters.category === '4FNet' && !game.repackInfo.repacker.toLowerCase().includes('4fnet') && !game.id.startsWith('4fnet-') && !game.categories.includes('4FNet') && game.sourceOrigin !== '4FNet') return false;
           if (filters.category === 'IggGames' && !game.repackInfo.repacker.toLowerCase().includes('igg-games') && !game.id.startsWith('igg-') && !game.categories.includes('IGG-Games') && game.sourceOrigin !== 'IGG-Games') return false;
           if (filters.category === 'RepackIgruha' && !game.repackInfo.repacker.toLowerCase().includes('igruha') && !game.id.startsWith('igruha-') && !game.categories.includes('RepackIgruha') && game.sourceOrigin !== 'Repack-Igruha') return false;
+          if (filters.category === 'IgruhaPortable') {
+            const isPortable =
+              (game.categories || []).some(c => c.toLowerCase() === 'portable') ||
+              (game.tags || []).some(tag => tag.toLowerCase() === 'portable') ||
+              (game.repackInfo?.version || '').toLowerCase().includes('portable');
+            if (!isPortable) return false;
+          }
+          if (filters.category === 'IgruhaGOG') {
+            const isGog =
+              (game.categories || []).some(c => c.toLowerCase() === 'gog') ||
+              (game.tags || []).some(tag => tag.toLowerCase() === 'gog') ||
+              (game.repackInfo?.crackGroup || '').toLowerCase() === 'gog' ||
+              (game.repackInfo?.version || '').toLowerCase().includes('gog');
+            if (!isGog) return false;
+          }
           if (filters.category === 'RepackLab' && !game.repackInfo.repacker.toLowerCase().includes('repacklab') && !game.id.startsWith('repacklab-') && !game.categories.includes('RepackLab') && game.sourceOrigin !== 'RepackLab') return false;
+          if (filters.category === 'NoPayStation' && !game.repackInfo.repacker.toLowerCase().includes('nopaystation') && !game.id.startsWith('nps-') && !game.categories.includes('NoPayStation') && game.sourceOrigin !== 'NoPayStation') return false;
+          if (filters.category === 'hShop' && !game.repackInfo.repacker.toLowerCase().includes('hshop') && !game.id.startsWith('hshop-') && !game.categories.includes('hShop') && game.sourceOrigin !== 'hShop') return false;
+          if (filters.category === 'InternetArchive' && !game.repackInfo.repacker.toLowerCase().includes('internet archive') && !game.id.startsWith('ia-') && !game.categories.includes('Internet Archive') && game.sourceOrigin !== 'InternetArchive') return false;
+          if (filters.category === 'CDRomance' && !game.repackInfo.repacker.toLowerCase().includes('cdromance') && !game.id.startsWith('cdr-') && !game.categories.includes('CDRomance') && game.sourceOrigin !== 'CDRomance') return false;
+          if (filters.category === 'RomsLab' && !game.repackInfo.repacker.toLowerCase().includes('romslab') && !game.id.startsWith('romslab-') && !game.categories.includes('RomsLab') && game.sourceOrigin !== 'RomsLab') return false;
           if (filters.category === 'Adulto18' && !isAdultGame(game)) return false;
           if (filters.category === 'DosGames' && !game.repackInfo.repacker.toLowerCase().includes('dos.games') && !game.id.startsWith('dos-') && !game.categories.includes('DosGames') && game.sourceOrigin !== 'DosGames' && (game.platform || '').toLowerCase() !== 'ms-dos') return false;
-          if (filters.category === 'Lançamentos' && !game.categories.includes('Lançamentos') && game.releaseYear < 2024 && !game.id.startsWith('fg-') && !game.id.startsWith('dodi-') && !game.id.startsWith('bg-') && !game.id.startsWith('4fnet-') && !game.id.startsWith('igg-') && !game.id.startsWith('igruha-') && !game.id.startsWith('repacklab-')) return false;
+          if (filters.category === 'Lançamentos' && !game.categories.includes('Lançamentos') && game.releaseYear < 2024 && !game.id.startsWith('fg-') && !game.id.startsWith('dodi-') && !game.id.startsWith('bg-') && !game.id.startsWith('4fnet-') && !game.id.startsWith('igg-') && !game.id.startsWith('igruha-') && !game.id.startsWith('repacklab-') && !game.id.startsWith('romslab-')) return false;
           if (filters.category === 'Mais Populares' && !game.isTrending && game.rating < 4.8) return false;
           if (filters.category === 'AAA' && !game.categories.includes('AAA')) return false;
           if (filters.category === 'Repacks Leves' && parseFloat(game.repackInfo.repackSize) > 20) return false;
@@ -224,17 +244,19 @@ const MainContent: React.FC = () => {
             const hasPc = game.hasPcTorrent || gamePlat.includes('pc') || gamePlat.includes('windows') || links.some(l => l.platform === 'PC' || l.type === 'magnet');
             if (!hasPc) return false;
           } else if (plat === 'playstation') {
-            const hasPs = game.hasPkgFormat || gamePlat.includes('ps') || gamePlat.includes('playstation') || categories.some(c => c.includes('playstation') || c.startsWith('ps')) || links.some(l => ['PS1', 'PS2', 'PS3', 'PS4', 'PS5', 'PSP'].includes(l.platform || ''));
+            const hasPs = game.hasPkgFormat || gamePlat.includes('ps') || gamePlat.includes('playstation') || categories.some(c => c.includes('playstation') || c.startsWith('ps')) || links.some(l => ['PS1', 'PS2', 'PS3', 'PS4', 'PS5', 'PSP', 'PS Vita'].includes(l.platform || ''));
             if (!hasPs) return false;
           } else if (plat === 'nintendo') {
-            const hasNin = gamePlat.includes('nintendo') || gamePlat.includes('switch') || gamePlat.includes('n64') || gamePlat.includes('gba') || categories.some(c => c.includes('nintendo') || ['switch', 'n64', 'gba'].includes(c)) || links.some(l => ['Switch', 'Nintendo Switch', 'N64', 'GBA'].includes(l.platform || ''));
+            const hasNin = gamePlat.includes('nintendo') || gamePlat.includes('switch') || gamePlat.includes('3ds') || gamePlat.includes('gamecube') || gamePlat.includes('wii') || gamePlat.includes('n64') || gamePlat.includes('gba') || gamePlat.includes('snes') || gamePlat.includes('nds') || categories.some(c => c.includes('nintendo') || ['switch', '3ds', 'nintendo 3ds', 'gamecube', 'wii', 'n64', 'gba', 'snes', 'nds'].includes(c)) || links.some(l => ['Switch', 'Nintendo Switch', 'Nintendo 3DS', 'N64', 'GBA', 'SNES', 'NDS', 'GameCube', 'Wii'].includes(l.platform || ''));
             if (!hasNin) return false;
           } else if (plat === 'retro') {
             const isRetro =
               game.releaseYear < 2010 ||
               game.sourceOrigin === 'DosGames' ||
+              game.sourceOrigin === 'CDRomance' ||
+              game.sourceOrigin === 'InternetArchive' ||
               gamePlat.includes('dos') ||
-              ['PS1', 'PS2', 'PSP', 'N64', 'GBA', 'SNES', 'MS-DOS'].some(p => gamePlat.includes(p.toLowerCase()));
+              ['PS1', 'PS2', 'PSP', 'PS Vita', 'N64', 'GBA', 'SNES', 'NDS', 'Dreamcast', 'GameCube', 'Wii', 'Nintendo 3DS', 'MS-DOS'].some(p => gamePlat.includes(p.toLowerCase()));
             if (!isRetro) return false;
           }
         }
@@ -244,7 +266,7 @@ const MainContent: React.FC = () => {
           const links = game.downloadLinks || [];
           if (filters.formatFilter === 'pkg' && !game.hasPkgFormat && !links.some(l => l.type === 'pkg' || l.format === 'pkg')) return false;
           if (filters.formatFilter === 'torrent' && !game.hasPcTorrent && !links.some(l => l.type === 'torrent' || l.type === 'magnet')) return false;
-          if (filters.formatFilter === 'iso_rom' && !links.some(l => ['iso', 'rom', 'bin', 'nsp', 'xci'].includes((l.format || '').toLowerCase()))) return false;
+          if (filters.formatFilter === 'iso_rom' && !links.some(l => ['iso', 'rom', 'bin', 'bin/cue', 'nsp', 'xci', 'nsz', 'cia', 'chd', 'rvz', 'cdi', 'wad'].includes((l.format || '').toLowerCase()))) return false;
           if (filters.formatFilter === 'dos' && game.sourceOrigin !== 'DosGames' && (game.platform || '').toLowerCase() !== 'ms-dos' && !links.some(l => l.format === 'dos_play' || l.format === 'dos_zip' || l.platform === 'MS-DOS')) return false;
         }
 

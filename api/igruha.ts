@@ -183,6 +183,30 @@ function buildMagnetFromTorrentBuffer(buf: Buffer, fallbackTitle: string): {
   }
 }
 
+async function fetchIgruhaWithRetry(url: string, headers: Record<string, string>, timeoutMs = 18000): Promise<Response> {
+  const defaultHeaders: Record<string, string> = {
+    'User-Agent': BOT_UA,
+    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,application/json;q=0.8,*/*;q=0.7',
+    'Accept-Language': 'en-US,en;q=0.9',
+    ...headers
+  };
+  let lastErr: any;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      return await fetch(url, {
+        headers: defaultHeaders,
+        signal: AbortSignal.timeout(timeoutMs)
+      });
+    } catch (err) {
+      lastErr = err;
+      if (attempt === 0) {
+        await new Promise(r => setTimeout(r, 400));
+      }
+    }
+  }
+  throw lastErr || new Error('Falha de rede ao consultar Repack-Igruha.');
+}
+
 function isAdultIgruha(text: string): boolean {
   const lower = text.toLowerCase();
   return (
@@ -224,6 +248,24 @@ function normalizeEnIgruhaUrl(rawUrl: string): string | null {
   }
 }
 
+function extractCleanIgruhaScreenshots(html: string): string[] {
+  const ssBlock = html.match(/<div class="item-screenstop">([\s\S]*?)(?:<div class="sect|<div id="dle-comments|$)/i)?.[1] || '';
+  if (ssBlock) {
+    const highslide = [...ssBlock.matchAll(/<a[^>]+href="(https:\/\/repack-igruha\.net\/uploads\/posts\/[^"]+)"[^>]*class="highslide"/gi)]
+      .map(m => m[1].replace(/\|--.*$/, '').trim())
+      .filter(u => u && !u.includes('/thumbs/'));
+    if (highslide.length > 0) {
+      return [...new Set(highslide)].slice(0, 6);
+    }
+  }
+  const fullArea = html.match(/<div class="full-text[^"]*">([\s\S]*?)<div class="sect__title sect__header sect--new"/i)?.[1] || '';
+  return [...new Set(
+    [...fullArea.matchAll(/https:\/\/repack-igruha\.net\/uploads\/posts\/[^"'\s<>|]+(?:screenshot|ss_)[^"'\s<>|]+/gi)]
+      .map(m => m[0].replace(/\|--.*$/, '').trim())
+      .filter(u => !u.includes('/thumbs/'))
+  )].slice(0, 6);
+}
+
 function parseCatalogHtml(html: string) {
   const cards: Array<{
     postId: string;
@@ -234,7 +276,6 @@ function parseCatalogHtml(html: string) {
   }> = [];
   const seenUrls = new Set<string>();
 
-  // Captura blocos com imagem + título apontando para /en/<id>-<slug>.html
   const linkImgRegex = /<a[^>]+href="(https:\/\/repack-igruha\.net\/(?:en\/)?(\d+-[a-z0-9-]+)\.html)"[^>]*>([\s\S]{0,900}?)<\/a>/gi;
   const metaMap = new Map<string, { title?: string; coverUrl?: string; sizeLabel?: string }>();
 
@@ -271,6 +312,7 @@ function parseCatalogHtml(html: string) {
 
   for (const [enUrl, info] of metaMap.entries()) {
     if (seenUrls.has(enUrl) || !info.title || !info.coverUrl) continue;
+    if (isAdultIgruha(`${enUrl} ${info.title}`)) continue;
     seenUrls.add(enUrl);
     const idMatch = enUrl.match(/\/en\/(\d+)-([a-z0-9-]+)\.html$/i);
     const postId = idMatch?.[1] || makeSlug(info.title);
@@ -295,10 +337,7 @@ async function fetchAndHydrateIgruhaDetail(rawUrl: string) {
     throw new Error('URL inválida do Repack-Igruha.');
   }
 
-  const res = await fetch(enUrl, {
-    headers: { 'User-Agent': BOT_UA, 'Accept-Language': 'en-US,en;q=0.9' },
-    signal: AbortSignal.timeout(10000)
-  });
+  const res = await fetchIgruhaWithRetry(enUrl, {}, 18000);
   if (!res.ok) {
     throw new Error(`Falha ao abrir página do jogo (HTTP ${res.status}).`);
   }
@@ -328,11 +367,7 @@ async function fetchAndHydrateIgruhaDetail(rawUrl: string) {
   const downloadId = dlMatch[1];
   const torrentFileUrl = `https://repack-igruha.net/index.php?do=download&id=${downloadId}`;
 
-  // Baixar arquivo .torrent real e gerar link magnet automático
-  const torRes = await fetch(torrentFileUrl, {
-    headers: { 'User-Agent': BOT_UA, Referer: enUrl },
-    signal: AbortSignal.timeout(10000)
-  });
+  const torRes = await fetchIgruhaWithRetry(torrentFileUrl, { Referer: enUrl, Accept: '*/*' }, 16000);
   if (!torRes.ok) {
     throw new Error(`Falha ao baixar .torrent (HTTP ${torRes.status}).`);
   }
@@ -347,7 +382,6 @@ async function fetchAndHydrateIgruhaDetail(rawUrl: string) {
     throw new Error('Arquivo .torrent inválido ou corrompido.');
   }
 
-  // Extrair metadados da página /en/
   const ogImg = html.match(/<meta[^>]+property="og:image"[^>]+content="([^"]+)"/i)?.[1] || '';
   const coverUrl = ogImg.startsWith('http')
     ? ogImg
@@ -358,8 +392,11 @@ async function fetchAndHydrateIgruhaDetail(rawUrl: string) {
   const metaDesc = decodeHtml(
     html.match(/<meta[^>]+name="description"[^>]+content="([^"]+)"/i)?.[1] || ''
   );
-  const fullTextBlock = html.match(/<div class="full-text">([\s\S]*?)<\/div>/i)?.[1] || '';
-  const cleanFullText = decodeHtml(fullTextBlock.replace(/<[^>]+>/g, ' '));
+  const fullTextBlock = html.match(/<div class="full-text[^"]*">([\s\S]*?)<\/div>/i)?.[1] || '';
+  const cleanFullText = decodeHtml(fullTextBlock.replace(/<[^>]+>/g, ' '))
+    .replace(/So,?\s*hurry up and download[^.]+TorrentIgruha\.?/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 
   const releaseMatch = html.match(/Release date:\s*([^<\n]+)/i);
   const releaseStr = decodeHtml(releaseMatch?.[1] || '');
@@ -377,18 +414,36 @@ async function fetchAndHydrateIgruhaDetail(rawUrl: string) {
   const razmerRaw = decodeHtml(html.match(/<div class="razmerep">([\s\S]*?)<\/div>/i)?.[1] || '');
   const pageSizeMatch = razmerRaw.match(/Size:\s*([0-9.,]+\s*(?:GB|MB))/i);
   const sizeLabel = pageSizeMatch?.[1]?.toUpperCase() || magnetInfo.torrentSize;
-  const repackMode = razmerRaw.includes('|') ? razmerRaw.split('|').slice(1).join('•').trim() : 'Repack / Portable';
+
+  const inferredType: 'repack' | 'portable' | 'gog' =
+    /\/gog\/|\bgog\b/i.test(`${speedbarBlock} ${razmerRaw}`)
+      ? 'gog'
+      : /\/bez-ustanovki\/|\b(portable|archive|folder|no installation|bez[\s-]?ustanovki)\b|без установки/i.test(`${speedbarBlock} ${razmerRaw}`)
+      ? 'portable'
+      : 'repack';
+
+  const typeLabelMap = {
+    repack: 'Repack Igruha [PC]',
+    portable: 'Portable [PC]',
+    gog: 'GOG DRM-Free [PC]'
+  };
+  const typeCategoryMap = {
+    repack: ['RepackIgruha', 'Repacks', 'Lançamentos'],
+    portable: ['RepackIgruha', 'Portable', 'Lançamentos'],
+    gog: ['RepackIgruha', 'GOG', 'Lançamentos']
+  };
+  const repackMode = razmerRaw.includes('|')
+    ? `${typeLabelMap[inferredType]} • ${razmerRaw.split('|').slice(1).join(' ').trim()}`
+    : typeLabelMap[inferredType];
 
   const sysOs = decodeHtml(html.match(/OS:\s*([^<\n]+)/i)?.[1] || 'Windows 10/11 (64-bit)');
   const sysCpu = decodeHtml(html.match(/Processor:\s*([^<\n]+)/i)?.[1] || 'Intel Core i5 / AMD Ryzen 5');
   const sysRam = decodeHtml(html.match(/Memory:\s*([^<\n]+)/i)?.[1] || '8 GB RAM');
   const sysGpu = decodeHtml(html.match(/Graphics:\s*([^<\n]+)/i)?.[1] || 'NVIDIA GTX 1060 / RX 580');
 
-  const shots = [...new Set(
-    [...html.matchAll(/https:\/\/repack-igruha\.net\/uploads\/posts\/[^"'\s<>]+(?:screenshot|ss_)[^"'\s<>]+/gi)].map(
-      m => m[0]
-    )
-  )].slice(0, 6);
+  const shots = extractCleanIgruhaScreenshots(html);
+  const trailerYoutubeId =
+    html.match(/<div class="youtube"[^>]+id="([A-Za-z0-9_-]{8,15})"/i)?.[1] || undefined;
 
   const urlMatch = enUrl.match(/\/en\/(\d+)-([a-z0-9-]+)\.html$/i);
   const postId = urlMatch?.[1] || makeSlug(title);
@@ -397,9 +452,9 @@ async function fetchAndHydrateIgruhaDetail(rawUrl: string) {
   const gameSlug = `${baseSlug || gameId}-igruha`;
 
   const description =
+    (cleanFullText.length >= 40 ? cleanFullText.slice(0, 520) : '') ||
     metaDesc ||
-    cleanFullText.slice(0, 420) ||
-    `${title} — versão completa para PC disponível via Repack-Igruha com link Magnet e arquivo .torrent direto.`;
+    `${title} — versão ${typeLabelMap[inferredType]} para PC disponível via Repack-Igruha com link Magnet e arquivo .torrent direto.`;
 
   return {
     id: gameId,
@@ -410,18 +465,18 @@ async function fetchAndHydrateIgruhaDetail(rawUrl: string) {
     shortDescription: description.slice(0, 180) + (description.length > 180 ? '...' : ''),
     description,
     genres,
-    categories: ['RepackIgruha', 'Lançamentos'],
+    categories: typeCategoryMap[inferredType],
     releaseYear,
     releaseDate: releaseStr || String(releaseYear),
     developer,
     publisher,
     repackInfo: {
       repacker: 'Repack-Igruha',
-      version: repackMode.slice(0, 48) || 'Completa [PC]',
+      version: repackMode.slice(0, 60) || typeLabelMap[inferredType],
       repackSize: sizeLabel,
       originalSize: magnetInfo.torrentSize !== 'N/A' ? magnetInfo.torrentSize : sizeLabel,
-      crackStatus: 'Crackeado / DRM-Free',
-      crackGroup: 'Repack-Igruha'
+      crackStatus: inferredType === 'gog' || inferredType === 'portable' ? 'DRM Free' : 'Crackeado',
+      crackGroup: inferredType === 'gog' ? 'GOG' : 'Repack-Igruha'
     },
     downloadLinks: [
       {
@@ -429,7 +484,7 @@ async function fetchAndHydrateIgruhaDetail(rawUrl: string) {
         type: 'magnet',
         format: 'torrent',
         platform: 'PC',
-        label: `Magnet Link Direto (${repackMode || 'Repack-Igruha'})`,
+        label: `Magnet Link Direto (${typeLabelMap[inferredType]})`,
         url: magnetInfo.magnetUrl,
         size: sizeLabel,
         hostName: 'Magnet Torrent',
@@ -441,7 +496,7 @@ async function fetchAndHydrateIgruhaDetail(rawUrl: string) {
         type: 'torrent',
         format: 'torrent',
         platform: 'PC',
-        label: 'Baixar Arquivo .torrent Direto (Repack-Igruha)',
+        label: `Baixar Arquivo .torrent Direto (${typeLabelMap[inferredType]})`,
         url: torrentFileUrl,
         size: sizeLabel,
         hostName: 'repack-igruha.net'
@@ -468,7 +523,8 @@ async function fetchAndHydrateIgruhaDetail(rawUrl: string) {
     rating: 0,
     totalVotes: 0,
     screenshots: shots.length > 0 ? shots : [coverUrl],
-    tags: ['Repack-Igruha', 'Torrent PC', 'Magnet', ...genres.slice(0, 2)],
+    trailerYoutubeId,
+    tags: ['Repack-Igruha', inferredType.toUpperCase(), 'Torrent PC', 'Magnet', ...genres.slice(0, 2)],
     downloadsCount: 0,
     viewsCount: 0,
     createdAt: new Date().toISOString(),
@@ -500,10 +556,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(200).json({ items: [] });
       }
       const searchUrl = `https://repack-igruha.net/engine/ajax/controller.php?mod=livesearch&q=${encodeURIComponent(q)}&en=1`;
-      const sRes = await fetch(searchUrl, {
-        headers: { 'User-Agent': BOT_UA, Accept: 'application/json' },
-        signal: AbortSignal.timeout(9000)
-      });
+      const sRes = await fetchIgruhaWithRetry(searchUrl, { Accept: 'application/json' }, 14000);
       if (!sRes.ok) {
         return res.status(502).json({ error: `Busca no Repack-Igruha retornou HTTP ${sRes.status}` });
       }
@@ -513,11 +566,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         .map((it: any) => {
           const enUrl = normalizeEnIgruhaUrl(String(it?.u || ''));
           if (!enUrl) return null;
+          const decodedTitle = decodeHtml(String(it?.t || ''));
+          if (isAdultIgruha(`${enUrl} ${decodedTitle}`)) return null;
           const idMatch = enUrl.match(/\/en\/(\d+)-/i);
           return {
-            postId: idMatch?.[1] || makeSlug(String(it?.t || '')),
+            postId: idMatch?.[1] || makeSlug(decodedTitle),
             url: enUrl,
-            title: decodeHtml(String(it?.t || '')),
+            title: decodedTitle,
             coverUrl: String(it?.p || ''),
             sizeLabel: String(it?.s || 'N/A'),
             year: it?.y ? String(it.y) : ''
@@ -538,7 +593,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const page = Math.max(1, Math.min(400, Number(req.query.page || 1) || 1));
     const filterType = String(req.query.type || 'all');
     let targetUrl = page === 1 ? 'https://repack-igruha.net/en/' : `https://repack-igruha.net/en/page/${page}/`;
-    if (filterType === 'igruha') {
+    if (filterType === 'igruha' || filterType === 'repack') {
       targetUrl = page === 1
         ? 'https://repack-igruha.net/en/repack-ot-igruha/'
         : `https://repack-igruha.net/en/repack-ot-igruha/page/${page}/`;
@@ -552,10 +607,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         : `https://repack-igruha.net/en/gog/page/${page}/`;
     }
 
-    const pRes = await fetch(targetUrl, {
-      headers: { 'User-Agent': BOT_UA, 'Accept-Language': 'en-US,en;q=0.9' },
-      signal: AbortSignal.timeout(10000)
-    });
+    const pRes = await fetchIgruhaWithRetry(targetUrl, {}, 18000);
     if (!pRes.ok) {
       return res.status(502).json({ error: `Erro ao consultar Repack-Igruha (HTTP ${pRes.status})` });
     }

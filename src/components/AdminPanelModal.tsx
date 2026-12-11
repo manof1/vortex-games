@@ -46,6 +46,7 @@ import { getFourFNetPresetCatalog, fetchFourFNetLivePosts } from '../services/fo
 import { getDosGamesPresetCatalog, fetchDosGamesCatalog, fetchDosGameDetail } from '../services/dosGamesService';
 import { browseIgruhaCatalog, searchIgruhaLive, importIgruhaGameFromUrl, IgruhaBrowseItem } from '../services/igruhaService';
 import { browseRepackLabCatalog, searchRepackLabLive, importRepackLabGame, RepackLabBrowseItem } from '../services/repackLabService';
+import { IGRUHA_PRESET_GAMES } from '../data/igruhaPresets';
 import { GITHUB_ACTIONS_WORKFLOW_YAML, VERCEL_CRON_JSON } from '../services/autoSyncService';
 import { ZUKO_TAPOCHEK_PRESETS } from '../data/zukoTapochekPresets';
 import { createZukoTapochekGame, ZUKO_TAPOCHEK_SUPABASE_SCRIPT } from '../services/zukoTapochekService';
@@ -119,6 +120,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
   const [igruhaError, setIgruhaError] = useState<string | null>(null);
   const [importingIgruhaUrl, setImportingIgruhaUrl] = useState<string | null>(null);
   const [igruhaImportedCount, setIgruhaImportedCount] = useState<number | null>(null);
+  const [igruhaDirectUrl, setIgruhaDirectUrl] = useState('');
 
   // RepackLab Hub Tab states
   const [repackLabSearch, setRepackLabSearch] = useState('');
@@ -158,6 +160,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
   const [syncFeedback, setSyncFeedback] = useState<string | null>(null);
   const [isSyncingNow, setIsSyncingNow] = useState(false);
   const [isRunningDailyBackfill, setIsRunningDailyBackfill] = useState(false);
+  const [isRunningConsoleBackfill, setIsRunningConsoleBackfill] = useState(false);
   const [dailyBackfillReport, setDailyBackfillReport] = useState<any | null>(null);
   const [dailyBackfillError, setDailyBackfillError] = useState<string | null>(null);
 
@@ -184,7 +187,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
   const [pkgUrl, setPkgUrl] = useState('');
   const [titleId, setTitleId] = useState('');
   const [isPtBr, setIsPtBr] = useState(true);
-  const [sourceOrigin, setSourceOrigin] = useState<'TheZukoStore' | 'Tapochek.net' | 'FitGirl' | 'Scene' | '4FNet' | 'BrotherGame'>('TheZukoStore');
+  const [sourceOrigin, setSourceOrigin] = useState<'Tapochek.net' | 'FitGirl' | 'Scene' | '4FNet' | 'BrotherGame'>('Tapochek.net');
   const [publishedSuccess, setPublishedSuccess] = useState(false);
   const [copiedSql, setCopiedSql] = useState(false);
   const [copiedEnv, setCopiedEnv] = useState(false);
@@ -293,6 +296,11 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
     newGame.hasPtBrSubs = isPtBr;
     newGame.sourceOrigin = sourceOrigin;
     if (titleId.trim()) newGame.titleId = titleId.trim();
+
+    if ([pkgUrl, magnetUrl].some(u => /thezukostore|zukostore/i.test(u || ''))) {
+      alert('Fonte TheZukoStore bloqueada permanentemente por excesso de anúncios.');
+      return;
+    }
 
     if (pkgUrl.trim()) {
       newGame.hasPkgFormat = true;
@@ -512,7 +520,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
     setIsRunningDailyBackfill(true);
     setDailyBackfillError(null);
     try {
-      const res = await fetch('/api/cron-sync?old_limit=10');
+      const res = await fetch('/api/cron-sync?old_limit=10&console_old_limit=100');
       const data = await res.json();
       if (!res.ok || !data?.success) {
         throw new Error(data?.error || `Erro HTTP ${res.status}`);
@@ -522,6 +530,23 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
       setDailyBackfillError(e?.message || 'Falha ao executar regra diária.');
     } finally {
       setIsRunningDailyBackfill(false);
+    }
+  };
+
+  const handleRunConsoleBackfillRule = async () => {
+    setIsRunningConsoleBackfill(true);
+    setDailyBackfillError(null);
+    try {
+      const res = await fetch('/api/cron-sync?scope=consoles&console_old_limit=100');
+      const data = await res.json();
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error || `Erro HTTP ${res.status}`);
+      }
+      setDailyBackfillReport(data);
+    } catch (e: any) {
+      setDailyBackfillError(e?.message || 'Falha ao sincronizar os 5 repositórios de consoles.');
+    } finally {
+      setIsRunningConsoleBackfill(false);
     }
   };
 
@@ -732,6 +757,43 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
     }
   };
 
+  const handleImportIgruhaPresets = () => {
+    let count = 0;
+    IGRUHA_PRESET_GAMES.forEach(presetGame => {
+      if (!games.some(g => g.id === presetGame.id || g.slug === presetGame.slug)) {
+        addGame(presetGame);
+        count++;
+      }
+    });
+    setIgruhaError(null);
+    setIgruhaImportedCount(count);
+  };
+
+  const handleImportIgruhaByDirectUrl = async () => {
+    const cleanUrl = igruhaDirectUrl.trim();
+    if (!cleanUrl) return;
+    if (!cleanUrl.includes('repack-igruha.net')) {
+      setIgruhaError('Cole uma URL válida de jogo do Repack-Igruha (ex: https://repack-igruha.net/en/...html).');
+      return;
+    }
+    setImportingIgruhaUrl(cleanUrl);
+    setIgruhaError(null);
+    try {
+      const hydrated = await importIgruhaGameFromUrl(cleanUrl);
+      if (games.some(g => g.id === hydrated.id || g.slug === hydrated.slug)) {
+        updateGame(hydrated);
+      } else {
+        addGame(hydrated);
+      }
+      setIgruhaImportedCount(prev => (prev || 0) + 1);
+      setIgruhaDirectUrl('');
+    } catch (e: any) {
+      setIgruhaError(e?.message || 'Não foi possível importar esta URL do Repack-Igruha.');
+    } finally {
+      setImportingIgruhaUrl(null);
+    }
+  };
+
   // RepackLab Actions
   const handleFetchRepackLabLive = async (
     targetPage = repackLabPage,
@@ -934,7 +996,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
             }`}
           >
             <Gamepad2 className="w-4 h-4 text-purple-400" />
-            <span>TheZukoStore & Tapochek Hub</span>
+            <span>Tapochek & Console Hub</span>
           </button>
 
           <button
@@ -1193,7 +1255,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
                   <div className="p-4 rounded-xl bg-purple-950/20 border border-purple-500/30 space-y-3">
                     <span className="text-xs font-bold text-purple-300 uppercase tracking-wide flex items-center gap-1.5">
                       <Gamepad2 className="w-3.5 h-3.5" />
-                      Opção de Download PKG & Metadados Originais (TheZukoStore / Tapochek)
+                      Opção de Download PKG & Metadados Originais (Tapochek / Console Scene)
                     </span>
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -1204,7 +1266,6 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
                           onChange={e => setSourceOrigin(e.target.value as any)}
                           className="w-full px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-xs text-white focus:outline-none focus:border-purple-500"
                         >
-                          <option value="TheZukoStore">TheZukoStore (Console PKG)</option>
                           <option value="Tapochek.net">Tapochek.net (Scene Tracker)</option>
                           <option value="FitGirl">FitGirl Repack</option>
                           <option value="4FNet">4FNet.org</option>
@@ -1245,7 +1306,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
                         type="text"
                         value={pkgUrl}
                         onChange={e => setPkgUrl(e.target.value)}
-                        placeholder="https://thezukostore.com/... ou link direto do arquivo .pkg"
+                        placeholder="https://dlpsgame.com/... ou link direto do arquivo .pkg"
                         className="w-full px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-purple-500"
                       />
                     </div>
@@ -1383,34 +1444,45 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
                 </div>
               </div>
 
-              {/* Daily Backfill Rule Card: Novos + 10 Antigos/Dia por Plataforma e Tipo até 31/12/2026 */}
+              {/* Daily Backfill Rule Card: Novos + 10 Antigos/Dia PC & MS-DOS + 100 Antigos/Dia em 5 Portais de Consoles */}
               <div className="p-5 rounded-2xl bg-gradient-to-r from-cyan-950/60 via-slate-900 to-emerald-950/50 border-2 border-cyan-500/40 space-y-4 shadow-xl">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="px-2.5 py-0.5 rounded-md text-[10px] font-black uppercase bg-cyan-500 text-slate-950">
-                        REGRA DIÁRIA POR PLATAFORMA & TIPO • 16 CATEGORIAS
+                        REGRA DIÁRIA POR PLATAFORMA & TIPO • 18 CATEGORIAS
                       </span>
                       <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                        10 Antigos/dia até 31/12/2026 • Novos: sempre todos
+                        +10/dia PC • +100/dia em 5 Consoles até 31/12/2026 • Novos sempre
                       </span>
                     </div>
                     <h4 className="text-base font-black text-white font-display">
-                      Todos os Lançamentos Novos Sempre + 10 Antigos/Dia por Plataforma & Tipo (PC • Switch • PS1/PS2/PS3 • +18 • MS-DOS)
+                      Todos os Lançamentos Novos Sempre + Backfill Gradual (PC • Switch • +18 • MS-DOS • 5 Portais de Consoles)
                     </h4>
                     <p className="text-xs text-slate-300 max-w-3xl leading-relaxed">
-                      Todos os dias às 00:00 UTC, até <strong>31/12/2026</strong> o robô envia <strong>10 jogos antigos por dia de cada plataforma e tipo</strong> (até 160 antigos/dia divididos em: FitGirl PC & Nintendo Switch, DODI PC, Brother Game Ports & Repacks, 4FNet, IGG-Games, Repack-Igruha Repack/Portable/GOG, RepackLab Normal/+18, PlayStation PS1/PS2/PS3 e dos.games MS-DOS) + <strong>todos os novos sempre</strong>. A partir de <strong>01/01/2027</strong>, puxa apenas lançamentos novos em todas as categorias.
+                      Todos os dias às 00:00 UTC, até <strong>31/12/2026</strong> o robô envia <strong>10 antigos/dia das 13 categorias PC/Switch/MS-DOS</strong> e <strong>100 jogos/dia de cada um dos 5 repositórios de consoles</strong> (<strong>NoPayStation</strong> PS3/Vita/PSP/PS1, <strong>hShop</strong> 3DS, <strong>Internet Archive</strong> PS1/PS2/GameCube/Dreamcast/Wii, <strong>CDRomance</strong> Traduções/Hacks e <strong>RomsLab</strong> Switch NSP/XCI com blur +18) + <strong>todos os novos sempre</strong>. A partir de <strong>01/01/2027</strong>, puxa apenas lançamentos novos em todas as categorias.
                     </p>
                   </div>
 
-                  <button
-                    onClick={handleRunDailyBackfillRule}
-                    disabled={isRunningDailyBackfill}
-                    className="px-4 py-2.5 rounded-xl font-black text-xs bg-gradient-to-r from-cyan-500 to-emerald-500 hover:from-cyan-400 hover:to-emerald-400 text-slate-950 shadow-lg shadow-cyan-500/25 flex items-center gap-2 shrink-0 cursor-pointer disabled:opacity-50"
-                  >
-                    <RefreshCw className={`w-4 h-4 ${isRunningDailyBackfill ? 'animate-spin' : ''}`} />
-                    <span>{isRunningDailyBackfill ? 'Executando Lote Diário...' : 'Rodar Regra Diária Agora'}</span>
-                  </button>
+                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
+                    <button
+                      onClick={handleRunConsoleBackfillRule}
+                      disabled={isRunningConsoleBackfill || isRunningDailyBackfill}
+                      className="px-4 py-2.5 rounded-xl font-black text-xs bg-gradient-to-r from-indigo-500 to-cyan-500 hover:from-indigo-400 hover:to-cyan-400 text-slate-950 shadow-lg shadow-indigo-500/25 flex items-center justify-center gap-2 shrink-0 cursor-pointer disabled:opacity-50"
+                    >
+                      <RefreshCw className={`w-4 h-4 ${isRunningConsoleBackfill ? 'animate-spin' : ''}`} />
+                      <span>{isRunningConsoleBackfill ? 'Importando Consoles...' : 'Sincronizar 5 Consoles (+100/site)'}</span>
+                    </button>
+
+                    <button
+                      onClick={handleRunDailyBackfillRule}
+                      disabled={isRunningDailyBackfill || isRunningConsoleBackfill}
+                      className="px-4 py-2.5 rounded-xl font-black text-xs bg-gradient-to-r from-cyan-500 to-emerald-500 hover:from-cyan-400 hover:to-emerald-400 text-slate-950 shadow-lg shadow-cyan-500/25 flex items-center justify-center gap-2 shrink-0 cursor-pointer disabled:opacity-50"
+                    >
+                      <RefreshCw className={`w-4 h-4 ${isRunningDailyBackfill ? 'animate-spin' : ''}`} />
+                      <span>{isRunningDailyBackfill ? 'Executando Lote Diário...' : 'Rodar Regra Diária Completa'}</span>
+                    </button>
+                  </div>
                 </div>
 
                 {dailyBackfillError && (
@@ -1424,6 +1496,11 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
                     {(dailyBackfillReport.summary.breakdown
                       ? [
+                          { label: 'NoPayStation • PS3/Vita/PSP/PS1 PKG', stats: dailyBackfillReport.summary.breakdown.noPayStation, color: 'text-indigo-300 border-indigo-500/40' },
+                          { label: 'hShop • Nintendo 3DS (.CIA)', stats: dailyBackfillReport.summary.breakdown.hShop, color: 'text-red-300 border-red-500/40' },
+                          { label: 'Internet Archive • PS1/PS2/GC/DC/Wii', stats: dailyBackfillReport.summary.breakdown.internetArchive, color: 'text-amber-300 border-amber-500/40' },
+                          { label: 'CDRomance • Retrô & Traduções', stats: dailyBackfillReport.summary.breakdown.cdRomance, color: 'text-purple-300 border-purple-500/40' },
+                          { label: 'RomsLab • Switch NSP/XCI (+18 Blur)', stats: dailyBackfillReport.summary.breakdown.romsLab, color: 'text-rose-300 border-rose-500/40' },
                           { label: 'FitGirl • PC Repacks', stats: dailyBackfillReport.summary.breakdown.fitgirlPc, color: 'text-pink-300 border-pink-500/30' },
                           { label: 'FitGirl • Nintendo Switch', stats: dailyBackfillReport.summary.breakdown.fitgirlSwitch, color: 'text-red-300 border-red-500/30' },
                           { label: 'DODI • PC Repacks', stats: dailyBackfillReport.summary.breakdown.dodiPc, color: 'text-emerald-300 border-emerald-500/30' },
@@ -1436,12 +1513,14 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
                           { label: 'Igruha • GOG DRM-Free', stats: dailyBackfillReport.summary.breakdown.igruhaGog, color: 'text-emerald-200 border-emerald-400/30' },
                           { label: 'RepackLab • PC Normal', stats: dailyBackfillReport.summary.breakdown.repackLabNormal, color: 'text-fuchsia-300 border-fuchsia-500/30' },
                           { label: 'RepackLab • Adulto (+18 Blur)', stats: dailyBackfillReport.summary.breakdown.repackLabAdult, color: 'text-rose-300 border-rose-500/30' },
-                          { label: 'PlayStation • PS1 (PKG/BIN)', stats: dailyBackfillReport.summary.breakdown.zukoPs1, color: 'text-indigo-300 border-indigo-500/30' },
-                          { label: 'PlayStation • PS2 (PKG/ISO)', stats: dailyBackfillReport.summary.breakdown.zukoPs2, color: 'text-purple-300 border-purple-500/30' },
-                          { label: 'PlayStation • PS3 (PKG/CFW)', stats: dailyBackfillReport.summary.breakdown.zukoPs3, color: 'text-violet-200 border-violet-400/30' },
                           { label: 'dos.games • MS-DOS Original', stats: dailyBackfillReport.summary.breakdown.dosGames, color: 'text-amber-300 border-amber-400/30' }
                         ]
                       : [
+                          { label: 'NoPayStation (PS3/Vita/PSP/PS1)', stats: dailyBackfillReport.summary.noPayStation, color: 'text-indigo-300 border-indigo-500/40' },
+                          { label: 'hShop (Nintendo 3DS)', stats: dailyBackfillReport.summary.hShop, color: 'text-red-300 border-red-500/40' },
+                          { label: 'Internet Archive (Consoles)', stats: dailyBackfillReport.summary.internetArchive, color: 'text-amber-300 border-amber-500/40' },
+                          { label: 'CDRomance (Traduções/Hacks)', stats: dailyBackfillReport.summary.cdRomance, color: 'text-purple-300 border-purple-500/40' },
+                          { label: 'RomsLab (Switch NSP/XCI)', stats: dailyBackfillReport.summary.romsLab, color: 'text-rose-300 border-rose-500/40' },
                           { label: 'FitGirl Repack', stats: dailyBackfillReport.summary.fitgirl, color: 'text-pink-300 border-pink-500/30' },
                           { label: 'DODI Repack', stats: dailyBackfillReport.summary.dodi, color: 'text-emerald-300 border-emerald-500/30' },
                           { label: 'Brother Game', stats: dailyBackfillReport.summary.brothergame, color: 'text-blue-300 border-blue-500/30' },
@@ -2031,7 +2110,11 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
                       Repack-Igruha Hub: Repacks, Portable & GOG com Magnet Link Direto
                     </h3>
                     <p className="text-xs text-slate-300 max-w-2xl leading-relaxed">
-                      Integração completa com <a href="https://repack-igruha.net/en/" target="_blank" rel="noopener noreferrer" className="text-teal-300 hover:underline font-bold">repack-igruha.net</a>. Ao importar, o servidor baixa o <strong>.torrent</strong> original, calcula o hash SHA-1 para gerar automaticamente o <strong>Link Magnet</strong> limpo, filtra títulos +18/pré-venda e extrai capas 600x900, gêneros e requisitos.
+                      Integração completa com <a href="https://repack-igruha.net/en/" target="_blank" rel="noopener noreferrer" className="text-teal-300 hover:underline font-bold">repack-igruha.net</a>. Ao importar, o servidor baixa o <strong>.torrent</strong> original, calcula o hash SHA-1 para gerar automaticamente o <strong>Link Magnet</strong> limpo, filtra títulos +18/pré-venda e extrai capas 600x900, screenshots limpas, trailer e requisitos.
+                    </p>
+                    <p className="text-[11px] text-teal-200/80 flex items-center gap-1.5 pt-0.5">
+                      <Clock className="w-3.5 h-3.5 text-teal-400 shrink-0" />
+                      <span>Regra diária ativa: 10 antigos/dia por categoria (Repacks, Portable e GOG = 30/dia até 31/12/2026) + todos os lançamentos novos.</span>
                     </p>
                   </div>
 
@@ -2044,6 +2127,52 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
                     <span>Visitar Repack-Igruha</span>
                     <ExternalLink className="w-3.5 h-3.5" />
                   </a>
+                </div>
+              </div>
+
+              {/* Action 1: 1-Click Curated Presets + Direct URL Import */}
+              <div className="p-5 rounded-2xl bg-slate-950/60 border border-slate-800 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h4 className="text-sm font-bold text-white flex items-center gap-2">
+                      <Sparkles className="w-4 h-4 text-teal-400" />
+                      Importação Rápida Repack-Igruha (1-Clique)
+                    </h4>
+                    <p className="text-xs text-slate-400">
+                      Adiciona ou garante os destaques verificados de Repacks Igruha, Portable (sem instalar) e GOG DRM-Free já com Magnet + .torrent real.
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleImportIgruhaPresets}
+                    className="px-4 py-2.5 rounded-xl font-black text-xs bg-gradient-to-r from-teal-400 to-emerald-400 hover:from-teal-300 hover:to-emerald-300 text-slate-950 shadow-lg shadow-teal-600/30 transition-all flex items-center gap-2 shrink-0 cursor-pointer"
+                  >
+                    <Download className="w-4 h-4 stroke-[2.5]" />
+                    <span>Importar Lançamentos Repack-Igruha</span>
+                  </button>
+                </div>
+
+                <div className="pt-3 border-t border-slate-800/80 flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="url"
+                    value={igruhaDirectUrl}
+                    onChange={e => setIgruhaDirectUrl(e.target.value)}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter') handleImportIgruhaByDirectUrl();
+                    }}
+                    placeholder="Colar URL direta do jogo (ex: https://repack-igruha.net/en/4267-mark-of-the-deep-pc.html)..."
+                    className="flex-1 px-4 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-teal-400"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleImportIgruhaByDirectUrl}
+                    disabled={!igruhaDirectUrl.trim() || Boolean(importingIgruhaUrl)}
+                    className="px-4 py-2 rounded-xl text-xs font-bold bg-teal-500/20 hover:bg-teal-500/35 text-teal-200 border border-teal-400/40 transition-all flex items-center justify-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-50"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>{importingIgruhaUrl === igruhaDirectUrl.trim() && igruhaDirectUrl.trim() ? 'Importando URL...' : 'Importar Link Direto'}</span>
+                  </button>
                 </div>
               </div>
 
@@ -2609,7 +2738,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
             </div>
           )}
 
-          {/* TAB: THEZUKOSTORE & TAPOCHEK HUB */}
+          {/* TAB: TAPOCHEK & CONSOLE SCENE HUB */}
           {activeTab === 'zukotapochek' && (
             <div className="space-y-6">
               
@@ -2627,7 +2756,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
                     </div>
 
                     <h3 className="text-xl font-black text-white font-display">
-                      TheZukoStore (PKG) & Tapochek.net (Torrent) Hub
+                      Tapochek.net (Torrent) & Console Scene (PKG) Hub
                     </h3>
                     <p className="text-xs text-slate-300 max-w-2xl leading-relaxed">
                       Gerencie lançamentos com <strong>dados originais</strong> da release. Quando o jogo tiver 
@@ -2645,10 +2774,10 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 text-xs">
                   <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800">
                     <span className="font-bold text-purple-300 flex items-center gap-1.5 mb-1">
-                      <Gamepad2 className="w-3.5 h-3.5" /> 1. TheZukoStore (PKG)
+                      <Gamepad2 className="w-3.5 h-3.5" /> 1. Console Scene (PKG/ISO)
                     </span>
                     <p className="text-slate-400 text-[11px]">
-                      Arquivos instaláveis para PlayStation (PS3, PS4, PS5) categorizados por Title ID (CUSA-XXXXX) e versão do Firmware.
+                      Arquivos instaláveis para PlayStation (PS3, PS4, PS5) categorizados por Title ID (CUSA-XXXXX) e versão do Firmware via fontes limpas.
                     </p>
                   </div>
 
@@ -2678,10 +2807,10 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
                   <div>
                     <h4 className="text-sm font-bold text-white flex items-center gap-2">
                       <Sparkles className="w-4 h-4 text-purple-400" />
-                      Importar Coleção Pronta TheZukoStore & Tapochek (1-Clique)
+                      Importar Coleção Pronta Tapochek & PlayStation Scene (1-Clique)
                     </h4>
                     <p className="text-xs text-slate-400 mt-0.5">
-                      Adicione agora ao catálogo títulos consagrados com botões duplos (Torrent PC + PKG Console + Dublagem PT-BR): 
+                      Adicione agora ao catálogo títulos consagrados com Torrent PC + Dublagem PT-BR: 
                       <em> The Last of Us Part I, Ghost of Tsushima, Uncharted 4, Horizon Forbidden West</em>.
                     </p>
                   </div>
@@ -2701,7 +2830,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
                     className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-bold text-xs bg-purple-600 hover:bg-purple-500 text-white shadow-lg shadow-purple-900/40 transition-all shrink-0"
                   >
                     <Download className="w-4 h-4" />
-                    <span>Importar Coleção ZukoStore & Tapochek</span>
+                    <span>Importar Coleção Tapochek & Scene</span>
                   </button>
                 </div>
 
@@ -2735,6 +2864,11 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
                       return;
                     }
 
+                    if ([zukoPkgUrl, zukoTorrentUrl, zukoPatchPtBrUrl, zukoCoverUrl].some(u => /thezukostore|zukostore/i.test(u || ''))) {
+                      alert('Fonte TheZukoStore foi bloqueada permanentemente por excesso de anúncios.');
+                      return;
+                    }
+
                     const newGame = createZukoTapochekGame({
                       title: zukoTitle.trim(),
                       titleId: zukoTitleId.trim() || undefined,
@@ -2747,7 +2881,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
                       hasPtBrSubs: zukoHasSubs,
                       genres: [zukoGenre],
                       coverUrl: zukoCoverUrl.trim() || undefined,
-                      sourceOrigin: zukoPkgUrl ? 'TheZukoStore' : 'Tapochek.net'
+                      sourceOrigin: zukoTorrentUrl ? 'Tapochek.net' : 'Multi-Tracker'
                     });
 
                     addGame(newGame);
@@ -2794,7 +2928,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
                     </div>
 
                     <div className="space-y-1">
-                      <label className="text-[11px] font-bold text-slate-300">PlayStation Title ID (ZukoStore)</label>
+                      <label className="text-[11px] font-bold text-slate-300">PlayStation Title ID (CUSA / BLUS)</label>
                       <input
                         type="text"
                         value={zukoTitleId}
@@ -2849,13 +2983,13 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
 
                       <div>
                         <label className="text-[11px] font-bold text-purple-400 flex items-center gap-1.5 mb-1">
-                          <FileArchive className="w-3.5 h-3.5" /> Botão 2: Arquivo PKG Console (TheZukoStore)
+                          <FileArchive className="w-3.5 h-3.5" /> Botão 2: Arquivo PKG Console (DLPSGame / Direto)
                         </label>
                         <input
                           type="text"
                           value={zukoPkgUrl}
                           onChange={e => setZukoPkgUrl(e.target.value)}
-                          placeholder="https://thezukostore.com/games/cusa-XXXXX.pkg"
+                          placeholder="https://dlpsgame.com/... ou link direto .pkg"
                           className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-purple-300 placeholder-slate-600 focus:outline-none focus:border-purple-500"
                         />
                       </div>
@@ -2868,7 +3002,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
                           type="text"
                           value={zukoPatchPtBrUrl}
                           onChange={e => setZukoPatchPtBrUrl(e.target.value)}
-                          placeholder="https://thezukostore.com/audio/dublagem-ptbr.pkg"
+                          placeholder="https://dlpsgame.com/... ou link direto do patch PT-BR"
                           className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-emerald-300 placeholder-slate-600 focus:outline-none focus:border-emerald-500"
                         />
                       </div>
@@ -2921,7 +3055,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
                   <div>
                     <h4 className="text-sm font-bold text-white flex items-center gap-2">
                       <Terminal className="w-4 h-4 text-purple-400" />
-                      Script Node.js para Indexar TheZukoStore & Tapochek no Supabase
+                      Script Node.js para Indexar Console Scene & Tapochek no Supabase
                     </h4>
                     <p className="text-xs text-slate-400 mt-0.5">
                       Estrutura pronta para capturar os dados originais e alimentar automaticamente o banco relacional.

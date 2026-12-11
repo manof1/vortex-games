@@ -6,6 +6,7 @@ import { BROTHERGAME_PRESET_GAMES } from './brotherGameCatalog';
 import { FOURFNET_PRESET_GAMES } from './fourFNetPresets';
 import { getDosGamesPresetCatalog } from '../services/dosGamesService';
 import { REPACKLAB_PRESET_GAMES } from './repackLabPresets';
+import { IGRUHA_PRESET_GAMES } from './igruhaPresets';
 
 export const INITIAL_GAMES: Game[] = [
   ...SUPABASE_SYNCED_GAMES,
@@ -15,6 +16,7 @@ export const INITIAL_GAMES: Game[] = [
   ...FOURFNET_PRESET_GAMES,
   ...getDosGamesPresetCatalog(),
   ...REPACKLAB_PRESET_GAMES,
+  ...IGRUHA_PRESET_GAMES,
   {
     id: 'bloodborne-complete',
     title: 'Bloodborne: Game of the Year Edition',
@@ -30,7 +32,7 @@ export const INITIAL_GAMES: Game[] = [
     developer: 'FromSoftware Inc.',
     publisher: 'Sony Computer Entertainment',
     repackInfo: {
-      repacker: 'TheZukoStore / Tapochek Team',
+      repacker: 'FitGirl Repack / Tapochek Team',
       version: 'v1.09 + The Old Hunters DLC + 60 FPS Patch',
       repackSize: '36.8 GB',
       originalSize: '42.0 GB',
@@ -38,20 +40,6 @@ export const INITIAL_GAMES: Game[] = [
       crackGroup: 'PlayStation Scene / CUSA'
     },
     downloadLinks: [
-      {
-        id: 'dl-bb-pkg-1',
-        type: 'pkg',
-        format: 'pkg',
-        platform: 'PS4',
-        label: 'Download Arquivo PKG (PlayStation 4 / CUSA-03173)',
-        url: 'https://thezukostore.com',
-        size: '36.8 GB',
-        titleId: 'CUSA-03173',
-        firmware: 'FW 5.05 - 11.00 (TheZukoStore Verificado)',
-        isPtBrAudio: true,
-        isPtBrSubs: true,
-        hostName: 'TheZukoStore'
-      },
       {
         id: 'dl-bb-fg-1337x',
         type: 'magnet',
@@ -119,18 +107,6 @@ export const INITIAL_GAMES: Game[] = [
         isPtBrAudio: true,
         isPtBrSubs: true,
         hostName: 'Tapochek.net'
-      },
-      {
-        id: 'dl-bb-patch-ptbr',
-        type: 'pt_br_patch',
-        format: 'pt_br_patch',
-        platform: 'PS4',
-        label: 'Pacote de Tradução & Legendas PT-BR (TheZukoStore)',
-        url: 'https://thezukostore.com',
-        size: '1.2 GB',
-        isPtBrAudio: true,
-        isPtBrSubs: true,
-        hostName: 'ZukoStore Dublagens'
       }
     ],
     systemRequirements: {
@@ -159,7 +135,7 @@ export const INITIAL_GAMES: Game[] = [
       'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=1200&q=80'
     ],
     trailerYoutubeId: 'G203e1HhixY',
-    tags: ['Bloodborne', 'CUSA-03173', 'TheZukoStore', 'Tapochek', 'Dublado PT-BR', 'PKG', '60 FPS'],
+    tags: ['Bloodborne', 'CUSA-03173', 'Tapochek', 'Dublado PT-BR', '60 FPS'],
     downloadsCount: 0,
     viewsCount: 0,
     createdAt: '2024-03-01T12:00:00Z',
@@ -167,11 +143,11 @@ export const INITIAL_GAMES: Game[] = [
     isTrending: true,
     hasPtBrAudio: false,
     hasPtBrSubs: true,
-    hasPkgFormat: true,
+    hasPkgFormat: false,
     hasPcTorrent: true,
     titleId: 'CUSA-03173',
-    sourceOrigin: 'TheZukoStore',
-    originalTrackerUrl: 'https://thezukostore.com',
+    sourceOrigin: 'Tapochek.net',
+    originalTrackerUrl: 'https://tapochek.net',
     dlcIncluded: ['The Old Hunters DLC Expansion', 'Top Hat Hunter Skin', '60 FPS Unlocked Patch v1.09'],
     languages: ['Português (Brasil) Dublado', 'Inglês', 'Japonês', 'Espanhol'],
     gamefaqsCheatsUrl: 'https://gamefaqs.gamespot.com/ps4/805577-bloodborne/cheats',
@@ -267,20 +243,6 @@ export const INITIAL_GAMES: Game[] = [
         hostName: 'RuTor Tracker'
       },
       {
-        id: 'dl-cp-pkg',
-        type: 'pkg',
-        format: 'pkg',
-        platform: 'PS4',
-        label: 'Arquivo PKG PlayStation 4 (CUSA-16596 - TheZukoStore)',
-        url: 'https://thezukostore.com',
-        size: '59.8 GB',
-        titleId: 'CUSA-16596',
-        firmware: 'FW 9.00 - 11.00 (Backport 5.05)',
-        isPtBrAudio: true,
-        isPtBrSubs: true,
-        hostName: 'TheZukoStore'
-      },
-      {
         id: 'dl-cp-datanodes',
         type: 'direct',
         format: 'direct',
@@ -338,7 +300,7 @@ export const INITIAL_GAMES: Game[] = [
       'https://images.unsplash.com/photo-1550745165-9bc0b252726f?auto=format&fit=crop&w=1200&q=80'
     ],
     trailerYoutubeId: 'kfX8t5lI214',
-    tags: ['Cyberpunk', 'Ray Tracing', 'Dublado PT-BR', 'PKG', 'TheZukoStore', 'Tapochek'],
+    tags: ['Cyberpunk', 'Ray Tracing', 'Dublado PT-BR', 'Tapochek'],
     downloadsCount: 0,
     viewsCount: 0,
     createdAt: '2024-01-10T14:00:00Z',
@@ -346,11 +308,11 @@ export const INITIAL_GAMES: Game[] = [
     isTrending: true,
     hasPtBrAudio: true,
     hasPtBrSubs: true,
-    hasPkgFormat: true,
+    hasPkgFormat: false,
     hasPcTorrent: true,
     titleId: 'CUSA-16596',
-    sourceOrigin: 'TheZukoStore',
-    originalTrackerUrl: 'https://thezukostore.com',
+    sourceOrigin: 'FitGirl',
+    originalTrackerUrl: 'https://fitgirl-repacks.site',
     dlcIncluded: ['Phantom Liberty', 'Bonus In-Game Jackets & Weapons', 'OST Soundtrack FLAC', 'Digital Artbook'],
     languages: ['Português (Brasil) Dublado', 'Inglês', 'Espanhol', 'Francês', 'Alemão', 'Japonês'],
     gamefaqsCheatsUrl: 'https://gamefaqs.gamespot.com/pc/778998-cyberpunk-2077/cheats',
@@ -446,19 +408,6 @@ export const INITIAL_GAMES: Game[] = [
         size: '11.8 GB',
         isPtBrSubs: true,
         hostName: 'Tapochek.net'
-      },
-      {
-        id: 'dl-gd-pkg-ps3',
-        type: 'pkg',
-        format: 'pkg',
-        platform: 'PS3',
-        label: 'Arquivo PKG PlayStation (TheZukoStore Servidor)',
-        url: 'https://thezukostore.com/pc-pkg-grim-dawn-definitive-edition.pkg',
-        size: '11.8 GB',
-        titleId: 'BLUS-31622',
-        firmware: 'FW 4.90+ HEN/CFW',
-        isPtBrSubs: true,
-        hostName: 'TheZukoStore'
       }
     ],
     systemRequirements: {
@@ -497,11 +446,11 @@ export const INITIAL_GAMES: Game[] = [
     isTrending: true,
     hasPtBrAudio: false,
     hasPtBrSubs: true,
-    hasPkgFormat: true,
+    hasPkgFormat: false,
     hasPcTorrent: true,
     titleId: 'BLUS-31622',
-    sourceOrigin: 'TheZukoStore',
-    originalTrackerUrl: 'https://thezukostore.com',
+    sourceOrigin: 'Tapochek.net',
+    originalTrackerUrl: 'https://tapochek.net',
     dlcIncluded: ['Ashes of Malmouth Expansion', 'Forgotten Gods Expansion', 'Crucible Mode DLC', 'Loyalist Items Pack 1 & 2'],
     languages: ['Português (Brasil) Legendado', 'Inglês', 'Espanhol', 'Francês', 'Alemão'],
     gamefaqsCheatsUrl: 'https://gamefaqs.gamespot.com/pc/995472-grim-dawn/cheats',
@@ -890,20 +839,6 @@ export const INITIAL_GAMES: Game[] = [
         isPtBrSubs: true
       },
       {
-        id: 'dl-gow-pkg',
-        type: 'pkg',
-        format: 'pkg',
-        platform: 'PS4',
-        label: 'Arquivo PKG PlayStation 4 (CUSA-34388 - TheZukoStore)',
-        url: 'https://thezukostore.com',
-        size: '84.0 GB',
-        titleId: 'CUSA-34388',
-        firmware: 'FW 9.00 - 11.00 (Dublagem Oficial BR)',
-        isPtBrAudio: true,
-        isPtBrSubs: true,
-        hostName: 'TheZukoStore'
-      },
-      {
         id: 'dl-gow-2',
         type: 'direct',
         format: 'torrent',
@@ -914,18 +849,6 @@ export const INITIAL_GAMES: Game[] = [
         leechers: 420,
         size: '102.5 GB',
         hostName: 'MultiUpload Server'
-      },
-      {
-        id: 'dl-gow-patch-ptbr',
-        type: 'pt_br_patch',
-        format: 'pt_br_patch',
-        platform: 'PC',
-        label: 'Pacote de Vozes e Dublagem PT-BR (Ricardo Juarez / Kratos)',
-        url: 'https://thezukostore.com',
-        size: '4.2 GB',
-        isPtBrAudio: true,
-        isPtBrSubs: true,
-        hostName: 'ZukoStore Dublagens'
       }
     ],
     systemRequirements: {
@@ -962,11 +885,11 @@ export const INITIAL_GAMES: Game[] = [
     isTrending: true,
     hasPtBrAudio: true,
     hasPtBrSubs: true,
-    hasPkgFormat: true,
+    hasPkgFormat: false,
     hasPcTorrent: true,
     titleId: 'CUSA-34388',
-    sourceOrigin: 'TheZukoStore',
-    originalTrackerUrl: 'https://thezukostore.com',
+    sourceOrigin: 'Tapochek.net',
+    originalTrackerUrl: 'https://tapochek.net',
     dlcIncluded: ['God of War Ragnarök: Valhalla DLC', 'Darkdale Armor Set', 'Darkdale Attire (Cosmetic)', 'Digital Soundtrack'],
     languages: ['Português (Brasil) Dublagem Completa', 'Inglês', 'Espanhol']
   },

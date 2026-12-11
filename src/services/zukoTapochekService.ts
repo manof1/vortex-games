@@ -15,13 +15,21 @@ export interface ZukoTapochekEntry {
   coverUrl?: string;
   bannerUrl?: string;
   description?: string;
-  sourceOrigin: 'TheZukoStore' | 'Tapochek.net' | 'Multi-Tracker';
+  sourceOrigin: 'Tapochek.net' | 'Multi-Tracker';
 }
 
 /**
  * Creates a complete Game object with dual-format buttons (Torrent + PKG + PT-BR)
  */
 export function createZukoTapochekGame(entry: ZukoTapochekEntry): Game {
+  const blockedCheck = [entry.pkgUrl, entry.torrentUrl, entry.patchPtBrUrl]
+    .filter(Boolean)
+    .some((u) => /thezukostore|zukostore/i.test(String(u)));
+
+  if (blockedCheck) {
+    throw new Error('Fonte TheZukoStore foi bloqueada permanentemente por excesso de anúncios e não pode ser incluída.');
+  }
+
   const id = `zt-${entry.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString(36)}`;
   const slug = `${entry.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${entry.titleId ? entry.titleId.toLowerCase() : 'dual-release'}`;
 
@@ -45,21 +53,21 @@ export function createZukoTapochekGame(entry: ZukoTapochekEntry): Game {
     });
   }
 
-  // 2. PKG Console Link (TheZukoStore)
+  // 2. PKG Console Link (DLPSGame / Console Scene)
   if (entry.pkgUrl && entry.pkgUrl.trim()) {
     downloadLinks.push({
       id: `dl-pkg-${Date.now()}`,
       type: 'pkg',
       format: 'pkg',
       platform: 'PS4',
-      label: `Arquivo PKG Console (${entry.titleId || 'CUSA'} - TheZukoStore)`,
+      label: `Arquivo PKG Console (${entry.titleId || 'CUSA'} - Console Scene)`,
       url: entry.pkgUrl.trim(),
       size: entry.size,
       titleId: entry.titleId || 'CUSA-PKG',
       firmware: entry.firmware || 'FW 5.05 - 11.00',
       isPtBrAudio: entry.hasPtBrAudio,
       isPtBrSubs: entry.hasPtBrSubs,
-      hostName: 'TheZukoStore'
+      hostName: 'Console Scene PKG'
     });
   }
 
@@ -75,7 +83,7 @@ export function createZukoTapochekGame(entry: ZukoTapochekEntry): Game {
       size: '3.2 GB',
       isPtBrAudio: entry.hasPtBrAudio,
       isPtBrSubs: entry.hasPtBrSubs,
-      hostName: 'ZukoStore Dublagens'
+      hostName: 'Comunidade PT-BR'
     });
   }
 
@@ -88,7 +96,7 @@ export function createZukoTapochekGame(entry: ZukoTapochekEntry): Game {
     slug,
     coverUrl: defaultCover,
     bannerUrl: defaultBanner,
-    shortDescription: `Release com dados originais TheZukoStore & Tapochek. Formato PKG e Torrent PC com suporte a ${entry.hasPtBrAudio ? 'Dublagem' : 'Legendas'} PT-BR.`,
+    shortDescription: `Release com dados originais Tapochek & Console Scene. Formato PKG e Torrent PC com suporte a ${entry.hasPtBrAudio ? 'Dublagem' : 'Legendas'} PT-BR.`,
     description: entry.description || `Lançamento completo contendo arquivo PKG pronto para console e Torrent para computador com suporte a emuladores (ShadPS4 / RPCS3). Totalmente verificado com opções distintas de download e localização para Português do Brasil.`,
     genres: entry.genres.length > 0 ? entry.genres : ['Ação', 'Aventura'],
     categories: ['AAA', 'Mais Populares'],
@@ -97,7 +105,7 @@ export function createZukoTapochekGame(entry: ZukoTapochekEntry): Game {
     developer: 'PlayStation Studios / Scene',
     publisher: 'PlayStation Publishing LLC',
     repackInfo: {
-      repacker: entry.sourceOrigin === 'TheZukoStore' ? 'TheZukoStore (PKG)' : 'TheZukoStore & Tapochek',
+      repacker: entry.sourceOrigin === 'Tapochek.net' ? 'Tapochek Team' : 'Multi-Tracker & Console Scene',
       version: `v1.00 + Updates + ${entry.hasPtBrAudio ? 'Dublagem BR' : 'Legendas BR'}`,
       repackSize: entry.size,
       originalSize: `${Math.round(parseFloat(entry.size) * 1.25 || 50)} GB`,
@@ -130,7 +138,6 @@ export function createZukoTapochekGame(entry: ZukoTapochekEntry): Game {
     tags: [
       entry.title,
       entry.titleId || 'CUSA',
-      'TheZukoStore',
       'Tapochek',
       entry.hasPtBrAudio ? 'Dublado PT-BR' : 'Legendas PT-BR',
       'PKG',
@@ -147,7 +154,7 @@ export function createZukoTapochekGame(entry: ZukoTapochekEntry): Game {
     hasPcTorrent: !!entry.torrentUrl,
     titleId: entry.titleId,
     sourceOrigin: entry.sourceOrigin,
-    originalTrackerUrl: entry.sourceOrigin === 'TheZukoStore' ? 'https://thezukostore.com' : 'https://tapochek.net',
+    originalTrackerUrl: 'https://tapochek.net',
     languages: entry.hasPtBrAudio 
       ? ['Português (Brasil) Dublado', 'Inglês', 'Espanhol'] 
       : ['Português (Brasil) Legendas', 'Inglês']
@@ -155,10 +162,10 @@ export function createZukoTapochekGame(entry: ZukoTapochekEntry): Game {
 }
 
 /**
- * Node.js script for scraping/indexing TheZukoStore & Tapochek to Supabase
+ * Node.js script for scraping/indexing Console Scene & Tapochek to Supabase
  */
 export const ZUKO_TAPOCHEK_SUPABASE_SCRIPT = `/**
- * Sync Script: TheZukoStore (PKG) + Tapochek.net (Torrent) -> Supabase
+ * Sync Script: Console Scene (PKG) + Tapochek.net (Torrent) -> Supabase
  *
  * Como funciona:
  * 1. Puxa os dados originais: Title ID CUSA, versão do Firmware, PKGs e pacotes de áudio.
@@ -179,15 +186,15 @@ const supabase = createClient(
   process.env.SUPABASE_SERVICE_ROLE_KEY
 );
 
-async function syncZukoStoreAndTapochek() {
-  console.log('🚀 Iniciando indexação TheZukoStore + Tapochek.net...');
+async function syncConsoleSceneAndTapochek() {
+  console.log('🚀 Iniciando indexação Console Scene + Tapochek.net...');
 
   // Exemplo de estrutura de postagem unificada:
   const release = {
     title: "God of War Ragnarök: Digital Deluxe",
     title_id: "CUSA-34388",
     firmware: "FW 9.00 - 11.00",
-    repacker: "TheZukoStore & Tapochek",
+    repacker: "Tapochek & Console Scene",
     has_pkg_format: true,
     has_pc_torrent: true,
     has_pt_br_audio: true,
@@ -208,8 +215,8 @@ async function syncZukoStoreAndTapochek() {
         type: "pkg",
         format: "pkg",
         platform: "PS4",
-        label: "Arquivo PKG Console (TheZukoStore CUSA-34388)",
-        url: "https://thezukostore.com/games/cusa-34388.pkg",
+        label: "Arquivo PKG Console (DLPSGame CUSA-34388)",
+        url: "https://dlpsgame.com/god-of-war-ragnarok-ps4-pkg/",
         size: "84.0 GB",
         titleId: "CUSA-34388",
         firmware: "FW 9.00 - 11.00"
@@ -219,7 +226,7 @@ async function syncZukoStoreAndTapochek() {
         type: "pt_br_patch",
         format: "pt_br_patch",
         label: "Pacote de Dublagem PT-BR (Ricardo Juarez)",
-        url: "https://thezukostore.com/audio/pt-br-gow.pkg",
+        url: "https://dlpsgame.com/god-of-war-ragnarok-ptbr/",
         size: "4.2 GB"
       }
     ]
@@ -236,5 +243,5 @@ async function syncZukoStoreAndTapochek() {
   }
 }
 
-syncZukoStoreAndTapochek();
+syncConsoleSceneAndTapochek();
 `;

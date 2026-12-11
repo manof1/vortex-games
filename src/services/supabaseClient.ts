@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { Game, Comment } from '../types';
 import { getGameCover, getGameBanner } from '../utils/imageUtils';
-import { filterOutRiotPixels } from '../utils/linkFilters';
+import { filterOutRiotPixels, isBlockedSourceGame, isBlockedSourceText } from '../utils/linkFilters';
 import { hasAdultMarker } from '../utils/adultUtils';
 
 // Credenciais configuradas
@@ -62,7 +62,10 @@ export function mapSupabaseRowToGame(item: any, isSummary = false): Game {
       crackGroup: item.crack_group || item.crackGroup || 'FitGirl'
     },
     titleId: item.title_id || item.titleId,
-    sourceOrigin: item.source_origin || item.sourceOrigin || 'Multi-Tracker',
+    sourceOrigin: (() => {
+      const rawOrigin = item.source_origin || item.sourceOrigin || 'Multi-Tracker';
+      return isBlockedSourceText(rawOrigin) ? 'Tapochek.net' : rawOrigin;
+    })(),
     hasPkgFormat: item.has_pkg_format ?? item.hasPkgFormat ?? false,
     hasPcTorrent: item.has_pc_torrent ?? item.hasPcTorrent ?? true,
     hasPtBrAudio: (() => {
@@ -153,7 +156,9 @@ export async function fetchGamesFromSupabase(): Promise<Game[] | null> {
       }
 
       if (apiWorked && allSlimRows.length > 0) {
-        return allSlimRows.map(item => mapSupabaseRowToGame(item, true));
+        return allSlimRows
+          .filter(item => !isBlockedSourceGame(item))
+          .map(item => mapSupabaseRowToGame(item, true));
       }
     } catch {
       // Continua para o fallback direto do Supabase
@@ -189,7 +194,9 @@ export async function fetchGamesFromSupabase(): Promise<Game[] | null> {
       return null;
     }
 
-    return allRows.map(item => mapSupabaseRowToGame(item, false));
+    return allRows
+      .filter(item => !isBlockedSourceGame(item))
+      .map(item => mapSupabaseRowToGame(item, false));
   } catch (err) {
     console.warn('Exceção ao buscar do Supabase:', err);
     return null;
@@ -230,7 +237,7 @@ export async function fetchGameDetailFromSupabase(idOrSlug: { id?: string; slug?
       query = query.eq('slug', slug);
     }
     const { data, error } = await query.maybeSingle();
-    if (error || !data) return null;
+    if (error || !data || isBlockedSourceGame(data)) return null;
     return mapSupabaseRowToGame(data, false);
   } catch {
     return null;
@@ -244,6 +251,9 @@ export async function upsertGameToSupabase(game: Game): Promise<{ success: boole
   try {
     if (game._isSummary) {
       return { success: false, error: 'Aguardando carregamento completo do jogo antes de salvar.' };
+    }
+    if (isBlockedSourceGame(game) || /^zuko-(ps[1-5]|psp|vita)-/i.test(String(game.id || ''))) {
+      return { success: false, error: 'Fonte TheZukoStore bloqueada permanentemente por excesso de anúncios.' };
     }
     const payload: any = {
       id: game.id,

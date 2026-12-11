@@ -19,6 +19,8 @@ import {
 } from '../utils/zipBrowserReader';
 
 const MSDOS_KEY_PATHS = new Set([
+  'README.md',
+  'supabase/schema.sql',
   'api/dos-games.ts',
   'api/igruha.ts',
   'api/repacklab.ts',
@@ -29,6 +31,7 @@ const MSDOS_KEY_PATHS = new Set([
   'scripts/sync-dos-games.js',
   'scripts/sync-igruha.js',
   'scripts/sync-repacklab.js',
+  'scripts/create-zip.py',
   'src/services/dosGamesService.ts',
   'src/services/igruhaService.ts',
   'src/services/repackLabService.ts',
@@ -37,10 +40,18 @@ const MSDOS_KEY_PATHS = new Set([
   'src/services/autoSyncService.ts',
   'src/services/supabaseSchemaService.ts',
   'src/services/sourceScannerService.ts',
+  'src/services/pkgScraperService.ts',
+  'src/services/consoleAutoPostService.ts',
+  'src/services/zukoTapochekService.ts',
   'src/data/mockGames.ts',
+  'src/data/igruhaPresets.ts',
   'src/data/repackLabPresets.ts',
   'src/data/thematicLists.ts',
+  'src/data/pkgTestLabGames.ts',
+  'src/data/supabasePresets.ts',
+  'src/data/zukoTapochekPresets.ts',
   'src/components/AuthModal.tsx',
+  'src/components/CreatorAuthModal.tsx',
   'src/components/FilterBar.tsx',
   'src/components/Header.tsx',
   'src/components/Footer.tsx',
@@ -48,6 +59,7 @@ const MSDOS_KEY_PATHS = new Set([
   'src/components/SidebarBanners.tsx',
   'src/components/GameCard.tsx',
   'src/components/GameDetailModal.tsx',
+  'src/components/GameRequestModal.tsx',
   'src/components/DosGamesPlayer.tsx',
   'src/components/AdminPanelModal.tsx',
   'src/components/PkgTestLabModal.tsx',
@@ -173,7 +185,7 @@ export const GitHubUpdateTab: React.FC = () => {
               Todos os Arquivos do Site para Atualizar o GitHub & Vercel
             </h2>
             <p className="text-xs text-slate-300 max-w-3xl leading-relaxed">
-              Aqui dentro do seu Ambiente de Teste ficam todos os arquivos atualizados do site — incluindo o <strong>MS-DOS (dos.games)</strong> e a <strong>Regra Diária</strong>. Baixe o pacote completo, o pacote rápido só do MS-DOS, ou qualquer arquivo separado.
+              Aqui ficam os pacotes ZIP já divididos dentro do limite do GitHub (<strong>máx. 100 arquivos e 25 MB por envio web</strong>) — incluindo os <strong>5 Repositórios de Consoles (+100/dia)</strong>, <strong>MS-DOS</strong> e a <strong>Regra Diária</strong>.
             </p>
           </div>
 
@@ -202,7 +214,7 @@ export const GitHubUpdateTab: React.FC = () => {
               <div>
                 <div className="text-sm font-black">Baixar Pacote de Atualização (.zip)</div>
                 <div className="text-[11px] font-bold opacity-85">
-                  {MSDOS_KEY_PATHS.size} arquivos atualizados (MS-DOS + Repack-Igruha + Layout) • Sempre na última versão
+                  {MSDOS_KEY_PATHS.size} arquivos atualizados (5 Consoles + Bloqueio Zuko + MS-DOS) • Dentro do limite de 100 arquivos
                 </div>
               </div>
             </div>
@@ -285,7 +297,7 @@ export const GitHubUpdateTab: React.FC = () => {
             <strong className="text-white">NÃO arraste a pasta inteira de fora:</strong> Se você arrastar a pasta <code>vortex-games</code> ou <code>box161-atualizacao</code> fechada para o GitHub, ele cria uma subpasta errada e o site continua antigo. <strong>Abra a pasta extraída</strong>, entre dentro dela, selecione o que está dentro (<code>api</code>, <code>src</code>, <code>index.html</code>...) e arraste para a tela inicial do seu repositório no GitHub.
           </li>
           <li>
-            <strong className="text-white">Use o Pacote de Atualização (.zip):</strong> O pacote completo tem mais de 100 arquivos e o GitHub costuma travar em <em>"Processing your files..."</em>. Com o botão laranja <strong>Pacote de Atualização</strong> acima, vão sempre os {MSDOS_KEY_PATHS.size} arquivos mais recentes prontos para o Vercel!
+            <strong className="text-white">Use o Pacote de Atualização (.zip) ou Parte 1 + Parte 2:</strong> O pacote completo passa de 100 arquivos ({entries.length || 112} no total) e o GitHub Web limita a <strong>100 arquivos por envio</strong>. Já os arquivos <strong>Pacote de Atualização ({MSDOS_KEY_PATHS.size} arquivos)</strong> ou <strong>Parte 1 ({entries.length ? Math.ceil(entries.length / 2) : 56}) + Parte 2 ({entries.length ? Math.floor(entries.length / 2) : 56})</strong> ficam bem abaixo desse limite e têm menos de 1 MB cada!
           </li>
         </ol>
       </div>

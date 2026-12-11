@@ -64,7 +64,7 @@ const INITIAL_REQUESTS: GameRequest[] = [
     gameTitle: 'Marvel\'s Spider-Man 2',
     platform: 'PS4',
     formatPreference: 'PKG Console',
-    requestedBy: 'ZukoFan',
+    requestedBy: 'GamerPS4',
     notes: 'Port ou PKG para PlayStation 4/5.',
     status: 'analise',
     votesCount: 31,
@@ -328,7 +328,7 @@ export const GameRequestModal: React.FC<GameRequestModalProps> = ({ isOpen, onCl
                       >
                         <option value="Torrent PC">Torrent PC (.torrent / magnet)</option>
                         <option value="Dublado PT-BR">Dublado em Português (PT-BR)</option>
-                        <option value="PKG Console">Arquivo PKG (Console / ZukoStore)</option>
+                        <option value="PKG Console">Arquivo PKG (PlayStation / Console)</option>
                         <option value="Qualquer">Qualquer versão funcional</option>
                       </select>
                     </div>

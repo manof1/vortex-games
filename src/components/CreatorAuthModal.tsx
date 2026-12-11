@@ -63,7 +63,7 @@ export const CreatorAuthModal: React.FC<CreatorAuthModalProps> = ({ isOpen, onCl
         {/* Description Box */}
         <div className="p-4 rounded-2xl bg-slate-950/70 border border-slate-800 text-xs text-slate-300 space-y-2 mb-5">
           <p className="leading-relaxed">
-            Este painel foi desenvolvido especificamente para testes do catálogo <strong>PKG PlayStation (TheZukoStore + GameFAQs)</strong>.
+            Este painel foi desenvolvido especificamente para testes do catálogo <strong>PKG &amp; ISO PlayStation (RomsPure / DLPSGame + GameFAQs)</strong>.
           </p>
           <div className="flex items-center gap-2 text-cyan-400 font-mono text-[11px] pt-1 border-t border-slate-800">
             <Lock className="w-3.5 h-3.5" />

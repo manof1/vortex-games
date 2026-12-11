@@ -196,7 +196,7 @@ export function extractCleanGameTitle(rawInput: string): CleanedTitleInfo {
 }
 
 /**
- * Base de Jogos Pré-Indexados com dados autênticos de TheZukoStore, GameFAQs e Nexus Mods
+ * Base de Jogos Pré-Indexados com dados autênticos de Console Archive, GameFAQs e Nexus Mods
  */
 export const KNOWN_SCRAPED_GAMES: ScrapedGameResult[] = [
   // --- GRIM DAWN: DEFINITIVE EDITION (Exemplo solicitado pelo usuário) ---
@@ -204,7 +204,7 @@ export const KNOWN_SCRAPED_GAMES: ScrapedGameResult[] = [
     title: 'Grim Dawn: Definitive Edition',
     platform: 'PS3', // Compatível com PS3 e PC (híbrido)
     titleId: 'BLUS-31622',
-    fileUrl: 'https://thezukostore.com/pc-pkg-grim-dawn-definitive-edition.pkg',
+    fileUrl: 'https://dlpsgame.com/grim-dawn-definitive-edition/',
     fileSize: '11.8 GB',
     format: 'PKG',
     firmware: 'PS3 CFW / HEN 4.90+ & PC Torrent Edition',
@@ -236,7 +236,7 @@ export const KNOWN_SCRAPED_GAMES: ScrapedGameResult[] = [
     gamefaqsRating: 4.8,
     gamefaqsDifficulty: 'Desafiador (Hard)',
     ptBrSupport: true,
-    zukoStorePageUrl: 'https://thezukostore.com/pc-pkg-grim-dawn-definitive-edition',
+    zukoStorePageUrl: 'https://dlpsgame.com/grim-dawn-definitive-edition/',
     gamefaqsPageUrl: 'https://gamefaqs.gamespot.com/pc/995472-grim-dawn',
     gamefaqsCheatsUrl: 'https://gamefaqs.gamespot.com/pc/995472-grim-dawn/cheats',
     gamefaqsBoxesUrl: 'https://gamefaqs.gamespot.com/pc/995472-grim-dawn/boxes',
@@ -369,7 +369,7 @@ export const KNOWN_SCRAPED_GAMES: ScrapedGameResult[] = [
     title: 'Silent Hill',
     platform: 'PS1',
     titleId: 'SLUS-00898',
-    fileUrl: 'https://thezukostore.com/ps1-pkg-silent-hill-ptbr.pkg',
+    fileUrl: 'https://romspure.cc/roms/sony-playstation/silent-hill/',
     fileSize: '590 MB',
     format: 'PKG',
     firmware: 'PS3 CFW / HEN 4.90+ (PS1 Classics No-NpDrm)',
@@ -401,12 +401,12 @@ export const KNOWN_SCRAPED_GAMES: ScrapedGameResult[] = [
     gamefaqsRating: 4.8,
     gamefaqsDifficulty: 'Desafiador (Hard)',
     ptBrSupport: true,
-    zukoStorePageUrl: 'https://thezukostore.com/ps1-pkg-silent-hill-ptbr',
+    zukoStorePageUrl: 'https://romspure.cc/roms/sony-playstation/silent-hill/',
     gamefaqsPageUrl: 'https://gamefaqs.gamespot.com/ps/198641-silent-hill',
     gamefaqsCheatsUrl: 'https://gamefaqs.gamespot.com/ps/198641-silent-hill/cheats',
     gamefaqsBoxesUrl: 'https://gamefaqs.gamespot.com/ps/198641-silent-hill/boxes',
     nexusModsUrl: 'https://www.nexusmods.com/silenthill',
-    tags: ['Silent Hill', 'Harry Mason', 'Terror', 'PT-BR', 'TheZukoStore', 'GameFAQs'],
+    tags: ['Silent Hill', 'Harry Mason', 'Terror', 'PT-BR', 'RomsPure', 'GameFAQs'],
     cheats: [
       {
         id: 'sh-cheat-1',
@@ -514,7 +514,7 @@ export const KNOWN_SCRAPED_GAMES: ScrapedGameResult[] = [
     title: 'Castlevania: Symphony of the Night',
     platform: 'PS1',
     titleId: 'SLUS-00067',
-    fileUrl: 'https://thezukostore.com/ps1-pkg-castlevania-symphony-of-the-night.pkg',
+    fileUrl: 'https://romspure.cc/roms/sony-playstation/castlevania-symphony-of-the-night/',
     fileSize: '512 MB',
     format: 'PKG',
     firmware: 'PS3 CFW / HEN 4.90+ (PS1 Classics)',
@@ -545,12 +545,12 @@ export const KNOWN_SCRAPED_GAMES: ScrapedGameResult[] = [
     gamefaqsRating: 4.9,
     gamefaqsDifficulty: 'Just Right',
     ptBrSupport: true,
-    zukoStorePageUrl: 'https://thezukostore.com/ps1-pkg-castlevania-symphony-of-the-night',
+    zukoStorePageUrl: 'https://romspure.cc/roms/sony-playstation/castlevania-symphony-of-the-night/',
     gamefaqsPageUrl: 'https://gamefaqs.gamespot.com/ps/196885-castlevania-symphony-of-the-night',
     gamefaqsCheatsUrl: 'https://gamefaqs.gamespot.com/ps/196885-castlevania-symphony-of-the-night/cheats',
     gamefaqsBoxesUrl: 'https://gamefaqs.gamespot.com/ps/196885-castlevania-symphony-of-the-night/boxes',
     nexusModsUrl: 'https://www.nexusmods.com/castlevaniasotn',
-    tags: ['Alucard', 'Castlevania', 'SOTN', 'TheZukoStore', 'GameFAQs'],
+    tags: ['Alucard', 'Castlevania', 'SOTN', 'RomsPure', 'GameFAQs'],
     cheats: [
       {
         id: 'sotn-cheat-1',
@@ -651,7 +651,7 @@ export const KNOWN_SCRAPED_GAMES: ScrapedGameResult[] = [
     title: 'God of War II',
     platform: 'PS2',
     titleId: 'SCUS-97481',
-    fileUrl: 'https://thezukostore.com/ps2-pkg-god-of-war-2.pkg',
+    fileUrl: 'https://romspure.cc/roms/sony-playstation-2/god-of-war-ii/',
     fileSize: '7.9 GB',
     format: 'PKG',
     firmware: 'PS3 CFW / HEN 4.90+ (PS2 Classics No-NpDrm)',
@@ -685,12 +685,12 @@ export const KNOWN_SCRAPED_GAMES: ScrapedGameResult[] = [
     gamefaqsRating: 4.9,
     gamefaqsDifficulty: 'Just Right',
     ptBrSupport: true,
-    zukoStorePageUrl: 'https://thezukostore.com/ps2-pkg-god-of-war-2',
+    zukoStorePageUrl: 'https://romspure.cc/roms/sony-playstation-2/god-of-war-ii/',
     gamefaqsPageUrl: 'https://gamefaqs.gamespot.com/ps2/932489-god-of-war-ii',
     gamefaqsCheatsUrl: 'https://gamefaqs.gamespot.com/ps2/932489-god-of-war-ii/cheats',
     gamefaqsBoxesUrl: 'https://gamefaqs.gamespot.com/ps2/932489-god-of-war-ii/boxes',
     nexusModsUrl: 'https://www.nexusmods.com/godofwar2',
-    tags: ['Kratos', 'God of War', 'Santa Monica', 'TheZukoStore', 'GameFAQs'],
+    tags: ['Kratos', 'God of War', 'Santa Monica', 'RomsPure', 'GameFAQs'],
     cheats: [
       {
         id: 'gow2-cheat-1',
@@ -791,7 +791,7 @@ export const KNOWN_SCRAPED_GAMES: ScrapedGameResult[] = [
     title: 'The Last of Us',
     platform: 'PS3',
     titleId: 'BCUS-98174',
-    fileUrl: 'https://thezukostore.com/ps3-pkg-the-last-of-us-goty.pkg',
+    fileUrl: 'https://dlpsgame.com/the-last-of-us-ps3-iso/',
     fileSize: '28.5 GB',
     format: 'PKG',
     firmware: 'PS3 CFW / HEN 4.90+ (Direct No-NpDrm PKG)',
@@ -824,12 +824,12 @@ export const KNOWN_SCRAPED_GAMES: ScrapedGameResult[] = [
     gamefaqsRating: 4.9,
     gamefaqsDifficulty: 'Desafiador (Hard)',
     ptBrSupport: true,
-    zukoStorePageUrl: 'https://thezukostore.com/ps3-pkg-the-last-of-us-goty',
+    zukoStorePageUrl: 'https://dlpsgame.com/the-last-of-us-ps3-iso/',
     gamefaqsPageUrl: 'https://gamefaqs.gamespot.com/ps3/652686-the-last-of-us',
     gamefaqsCheatsUrl: 'https://gamefaqs.gamespot.com/ps3/652686-the-last-of-us/cheats',
     gamefaqsBoxesUrl: 'https://gamefaqs.gamespot.com/ps3/652686-the-last-of-us/boxes',
     nexusModsUrl: 'https://www.nexusmods.com/thelastofuspart1',
-    tags: ['Joel', 'Ellie', 'Naughty Dog', 'Dublado PT-BR', 'TheZukoStore', 'GameFAQs'],
+    tags: ['Joel', 'Ellie', 'Naughty Dog', 'Dublado PT-BR', 'DLPSGame', 'GameFAQs'],
     cheats: [
       {
         id: 'tlou-cheat-1',
@@ -930,7 +930,7 @@ export const KNOWN_SCRAPED_GAMES: ScrapedGameResult[] = [
     title: 'Resident Evil 4',
     platform: 'PS2',
     titleId: 'SLUS-21134',
-    fileUrl: 'https://thezukostore.com/ps2-pkg-resident-evil-4-ptbr.pkg',
+    fileUrl: 'https://romspure.cc/roms/sony-playstation-2/resident-evil-4/',
     fileSize: '4.2 GB',
     format: 'PKG',
     firmware: 'PS3 CFW / HEN 4.90+ (PS2 Classics No-NpDrm)',
@@ -964,12 +964,12 @@ export const KNOWN_SCRAPED_GAMES: ScrapedGameResult[] = [
     gamefaqsRating: 4.9,
     gamefaqsDifficulty: 'Just Right',
     ptBrSupport: true,
-    zukoStorePageUrl: 'https://thezukostore.com/ps2-pkg-resident-evil-4-ptbr',
+    zukoStorePageUrl: 'https://romspure.cc/roms/sony-playstation-2/resident-evil-4/',
     gamefaqsPageUrl: 'https://gamefaqs.gamespot.com/ps2/925156-resident-evil-4',
     gamefaqsCheatsUrl: 'https://gamefaqs.gamespot.com/ps2/925156-resident-evil-4/cheats',
     gamefaqsBoxesUrl: 'https://gamefaqs.gamespot.com/ps2/920784-resident-evil-4/boxes',
     nexusModsUrl: 'https://www.nexusmods.com/residentevil4',
-    tags: ['Leon Kennedy', 'Capcom', 'RE4', 'TheZukoStore', 'GameFAQs', 'Dublado PT-BR'],
+    tags: ['Leon Kennedy', 'Capcom', 'RE4', 'RomsPure', 'GameFAQs', 'Dublado PT-BR'],
     cheats: [
       {
         id: 're4-cheat-1',
@@ -1070,7 +1070,7 @@ export const KNOWN_SCRAPED_GAMES: ScrapedGameResult[] = [
     title: "Demon's Souls",
     platform: 'PS3',
     titleId: 'BLUS-30443',
-    fileUrl: 'https://thezukostore.com/ps3-pkg-demons-souls.pkg',
+    fileUrl: 'https://dlpsgame.com/demons-souls-ps3-iso/',
     fileSize: '8.4 GB',
     format: 'PKG',
     firmware: 'PS3 CFW / HEN 4.90+ (Direct No-NpDrm PKG)',
@@ -1104,12 +1104,12 @@ export const KNOWN_SCRAPED_GAMES: ScrapedGameResult[] = [
     gamefaqsRating: 4.8,
     gamefaqsDifficulty: 'Extremo (Very Tough)',
     ptBrSupport: true,
-    zukoStorePageUrl: 'https://thezukostore.com/ps3-pkg-demons-souls',
+    zukoStorePageUrl: 'https://dlpsgame.com/demons-souls-ps3-iso/',
     gamefaqsPageUrl: 'https://gamefaqs.gamespot.com/ps3/954345-demons-souls',
     gamefaqsCheatsUrl: 'https://gamefaqs.gamespot.com/ps3/954345-demons-souls/cheats',
     gamefaqsBoxesUrl: 'https://gamefaqs.gamespot.com/ps3/954345-demons-souls/boxes',
     nexusModsUrl: 'https://www.nexusmods.com/demonssouls',
-    tags: ['FromSoftware', 'Miyazaki', 'Soulslike', 'TheZukoStore', 'GameFAQs'],
+    tags: ['FromSoftware', 'Miyazaki', 'Soulslike', 'DLPSGame', 'GameFAQs'],
     cheats: [
       {
         id: 'des-cheat-1',
@@ -1590,7 +1590,7 @@ export async function fetchGameFaqsImages(queryOrUrl: string, consoleName: strin
 
 /**
  * Função inteligente para puxar dados das fontes:
- * 1. TheZukoStore (nome do jogo, Title ID, link do arquivo .pkg, tamanho)
+ * 1. RomsPure & DLPSGame (nome do jogo, Title ID, link do arquivo .pkg/.iso, tamanho)
  * 2. GameFAQs / GameSpot (capa correspondente, fotos de gameplay, sinopse sem prefixo, cheats completos, nota)
  * 3. Nexus Mods (mods populares e link da comunidade)
  * 
@@ -1603,6 +1603,10 @@ export async function pullGameDataFromSources(
   query: string, 
   preferredPlatform: 'PS1' | 'PS2' | 'PS3' | 'PS4' | 'PS5' | 'PSP' | 'PS Vita' | string = 'PS2'
 ): Promise<ScrapedGameResult | null> {
+  if (/thezukostore|zukostore/i.test(query)) {
+    throw new Error('Fonte TheZukoStore bloqueada permanentemente por excesso de anúncios.');
+  }
+
   // Simular delay de rede realista de busca
   await new Promise(resolve => setTimeout(resolve, 300));
 
@@ -1610,16 +1614,7 @@ export async function pullGameDataFromSources(
 
   let detectedPlatform: string = preferredPlatform;
 
-  if (query.includes('thezukostore.com')) {
-    const slug = query.split('/').filter(Boolean).pop() || '';
-    if (slug.includes('ps1')) detectedPlatform = 'PS1';
-    else if (slug.includes('ps2')) detectedPlatform = 'PS2';
-    else if (slug.includes('ps3')) detectedPlatform = 'PS3';
-    else if (slug.includes('ps4')) detectedPlatform = 'PS4';
-    else if (slug.includes('ps5')) detectedPlatform = 'PS5';
-    else if (slug.includes('psp')) detectedPlatform = 'PSP';
-    else if (slug.includes('vita')) detectedPlatform = 'PS Vita';
-  } else if (query.includes('gamefaqs.gamespot.com')) {
+  if (query.includes('gamefaqs.gamespot.com')) {
     if (query.includes('/ps/')) detectedPlatform = 'PS1';
     else if (query.includes('/ps2/')) detectedPlatform = 'PS2';
     else if (query.includes('/ps3/')) detectedPlatform = 'PS3';
@@ -1759,7 +1754,7 @@ export async function pullGameDataFromSources(
     title: formattedTitle,
     platform: detectedPlatform,
     titleId: titleId,
-    fileUrl: `https://thezukostore.com/${pSlug}-${detectedFormat.toLowerCase()}-${titleSlug}.${detectedFormat.toLowerCase()}`,
+    fileUrl: `https://dlpsgame.com/${titleSlug}-${pSlug}-${detectedFormat.toLowerCase()}/`,
     fileSize: defaultSize,
     format: detectedFormat,
     firmware: `${detectedPlatform} CFW / HEN / Oficial`,
@@ -1778,13 +1773,13 @@ export async function pullGameDataFromSources(
     gamefaqsRating: 4.8,
     gamefaqsDifficulty: 'Just Right',
     ptBrSupport: true,
-    zukoStorePageUrl: `https://thezukostore.com/${pSlug}-${titleSlug}`,
+    zukoStorePageUrl: `https://dlpsgame.com/${titleSlug}-${pSlug}/`,
     gamefaqsPageUrl: `https://gamefaqs.gamespot.com/${pSlug}/search?game=${encodeURIComponent(cleanInfo.simplifiedClean)}`,
     gamefaqsCheatsUrl: cheatsResult.gamefaqsCheatsUrl,
     gamefaqsBoxesUrl: media.boxesUrl,
     gamefaqsImagesUrl: media.imagesUrl,
     nexusModsUrl: modsResult.nexusModsUrl,
-    tags: [detectedPlatform, detectedFormat, 'TheZukoStore', 'GameFAQs', cleanInfo.primaryClean, cleanInfo.simplifiedClean],
+    tags: [detectedPlatform, detectedFormat, 'DLPSGame', 'GameFAQs', cleanInfo.primaryClean, cleanInfo.simplifiedClean],
     cheats: cheatsResult.cheats,
     mods: modsResult.mods
   };
