@@ -233,31 +233,80 @@ const MainContent: React.FC = () => {
           if (!isPtBr) return false;
         }
 
-        // Platform filter (PC vs PlayStation vs Nintendo vs Retrô)
+        // Platform filter (PC vs PlayStation vs Nintendo vs Retrô + Console específico)
         if (filters.platform && filters.platform !== 'all') {
           const plat = filters.platform;
+          const sub = (filters.platformConsole || 'all').toLowerCase();
           const links = game.downloadLinks || [];
           const gamePlat = (game.platform || '').toLowerCase();
           const categories = (game.categories || []).map(c => c.toLowerCase());
-          
+          const isConsoleOrigin = ['NoPayStation', 'hShop', 'InternetArchive', 'CDRomance', 'RomsLab'].includes(game.sourceOrigin || '');
+          const consolePlatformTokens = ['ps1', 'ps2', 'ps3', 'ps4', 'ps5', 'psp', 'vita', 'playstation', 'switch', '3ds', 'gamecube', 'wii', 'dreamcast', 'n64', 'gba', 'snes', 'nds', 'xbox', 'console'];
+
+          const matchesPsConsole = (target: string) => {
+            if (target === 'ps1') return gamePlat === 'ps1' || gamePlat === 'psx' || categories.includes('ps1') || links.some(l => l.platform === 'PS1');
+            if (target === 'ps2') return gamePlat === 'ps2' || categories.includes('ps2') || links.some(l => l.platform === 'PS2');
+            if (target === 'ps3') return gamePlat === 'ps3' || categories.includes('ps3') || links.some(l => l.platform === 'PS3');
+            if (target === 'ps4') return gamePlat === 'ps4' || gamePlat === 'ps5' || categories.some(c => c === 'ps4' || c === 'ps5') || links.some(l => l.platform === 'PS4' || l.platform === 'PS5');
+            if (target === 'psp') return gamePlat === 'psp' || categories.includes('psp') || links.some(l => l.platform === 'PSP');
+            if (target === 'psvita') return gamePlat.includes('vita') || categories.some(c => c.includes('vita')) || links.some(l => l.platform === 'PS Vita');
+            return false;
+          };
+
+          const matchesNinConsole = (target: string) => {
+            if (target === 'switch') return gamePlat.includes('switch') || categories.some(c => c.includes('switch')) || links.some(l => ['Switch', 'Nintendo Switch'].includes(l.platform || ''));
+            if (target === '3ds') return gamePlat.includes('3ds') || categories.some(c => c.includes('3ds')) || links.some(l => l.platform === 'Nintendo 3DS');
+            if (target === 'wii') return /\bwii\b/.test(gamePlat) || categories.includes('wii') || links.some(l => l.platform === 'Wii');
+            if (target === 'gamecube') return gamePlat.includes('gamecube') || categories.includes('gamecube') || links.some(l => l.platform === 'GameCube');
+            if (target === 'n64') return gamePlat.includes('n64') || categories.includes('n64') || links.some(l => l.platform === 'N64');
+            if (target === 'nds') return /\bnds\b/.test(gamePlat) || categories.includes('nds') || links.some(l => l.platform === 'NDS');
+            if (target === 'gba') return gamePlat.includes('gba') || categories.includes('gba') || links.some(l => l.platform === 'GBA');
+            if (target === 'snes') return gamePlat.includes('snes') || categories.includes('snes') || links.some(l => l.platform === 'SNES');
+            return false;
+          };
+
+          const isAnyPs = Boolean(game.hasPkgFormat) || gamePlat.includes('ps') || gamePlat.includes('playstation') || gamePlat.includes('vita') || categories.some(c => c.includes('playstation') || /^ps[1-5p]/i.test(c) || c.includes('vita')) || links.some(l => ['PS1', 'PS2', 'PS3', 'PS4', 'PS5', 'PSP', 'PS Vita'].includes(l.platform || ''));
+          const isAnyNin = gamePlat.includes('nintendo') || gamePlat.includes('switch') || gamePlat.includes('3ds') || gamePlat.includes('gamecube') || /\bwii\b/.test(gamePlat) || gamePlat.includes('n64') || gamePlat.includes('gba') || gamePlat.includes('snes') || /\bnds\b/.test(gamePlat) || categories.some(c => c.includes('nintendo') || ['switch', '3ds', 'nintendo 3ds', 'gamecube', 'wii', 'n64', 'gba', 'snes', 'nds'].includes(c)) || links.some(l => ['Switch', 'Nintendo Switch', 'Nintendo 3DS', 'N64', 'GBA', 'SNES', 'NDS', 'GameCube', 'Wii'].includes(l.platform || ''));
+
           if (plat === 'pc') {
             const hasPc = game.hasPcTorrent || gamePlat.includes('pc') || gamePlat.includes('windows') || links.some(l => l.platform === 'PC' || l.type === 'magnet');
             if (!hasPc) return false;
+          } else if (plat === 'consoles') {
+            const isConsoleGame =
+              isConsoleOrigin ||
+              game.hasPkgFormat ||
+              categories.some(c => c === 'console' || c === 'consoles' || consolePlatformTokens.some(tok => c.includes(tok))) ||
+              consolePlatformTokens.some(tok => gamePlat.includes(tok)) ||
+              links.some(l =>
+                l.type === 'pkg' ||
+                ['pkg', 'iso', 'rom', 'bin/cue', 'nsp', 'xci', 'nsz', 'cia', 'chd', 'rvz', 'cdi', 'wad'].includes((l.format || '').toLowerCase()) ||
+                consolePlatformTokens.some(tok => (l.platform || '').toLowerCase().includes(tok))
+              );
+            if (!isConsoleGame) return false;
           } else if (plat === 'playstation') {
-            const hasPs = game.hasPkgFormat || gamePlat.includes('ps') || gamePlat.includes('playstation') || categories.some(c => c.includes('playstation') || c.startsWith('ps')) || links.some(l => ['PS1', 'PS2', 'PS3', 'PS4', 'PS5', 'PSP', 'PS Vita'].includes(l.platform || ''));
-            if (!hasPs) return false;
+            if (!isAnyPs) return false;
+            if (sub !== 'all' && !matchesPsConsole(sub)) return false;
           } else if (plat === 'nintendo') {
-            const hasNin = gamePlat.includes('nintendo') || gamePlat.includes('switch') || gamePlat.includes('3ds') || gamePlat.includes('gamecube') || gamePlat.includes('wii') || gamePlat.includes('n64') || gamePlat.includes('gba') || gamePlat.includes('snes') || gamePlat.includes('nds') || categories.some(c => c.includes('nintendo') || ['switch', '3ds', 'nintendo 3ds', 'gamecube', 'wii', 'n64', 'gba', 'snes', 'nds'].includes(c)) || links.some(l => ['Switch', 'Nintendo Switch', 'Nintendo 3DS', 'N64', 'GBA', 'SNES', 'NDS', 'GameCube', 'Wii'].includes(l.platform || ''));
-            if (!hasNin) return false;
+            if (!isAnyNin) return false;
+            if (sub !== 'all' && !matchesNinConsole(sub)) return false;
           } else if (plat === 'retro') {
-            const isRetro =
-              game.releaseYear < 2010 ||
-              game.sourceOrigin === 'DosGames' ||
-              game.sourceOrigin === 'CDRomance' ||
-              game.sourceOrigin === 'InternetArchive' ||
-              gamePlat.includes('dos') ||
-              ['PS1', 'PS2', 'PSP', 'PS Vita', 'N64', 'GBA', 'SNES', 'NDS', 'Dreamcast', 'GameCube', 'Wii', 'Nintendo 3DS', 'MS-DOS'].some(p => gamePlat.includes(p.toLowerCase()));
-            if (!isRetro) return false;
+            if (isAnyPs || isAnyNin) return false;
+            if (sub === 'dreamcast') {
+              if (!gamePlat.includes('dreamcast') && !categories.includes('dreamcast') && !links.some(l => l.platform === 'Dreamcast')) return false;
+            } else if (sub === 'msdos') {
+              if (!gamePlat.includes('dos') && game.sourceOrigin !== 'DosGames' && !links.some(l => l.platform === 'MS-DOS')) return false;
+            } else if (sub === 'emulador') {
+              if (!gamePlat.includes('emulador') && gamePlat !== 'xbox' && !categories.includes('emulador')) return false;
+            } else {
+              const isOtherRetro =
+                game.sourceOrigin === 'DosGames' ||
+                gamePlat.includes('dreamcast') ||
+                gamePlat.includes('dos') ||
+                gamePlat.includes('emulador') ||
+                gamePlat.includes('xbox') ||
+                (game.releaseYear < 2010 && !gamePlat.includes('pc'));
+              if (!isOtherRetro) return false;
+            }
           }
         }
 

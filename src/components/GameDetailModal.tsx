@@ -119,7 +119,7 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
       setActiveTab(activeGameInitialTab);
     }
   }, [activeGameInitialTab, game?.id]);
-  const [selectedPlatformTab, setSelectedPlatformTab] = useState<'ALL' | 'PC' | 'DOS' | 'PLAYSTATION' | 'NINTENDO' | 'EMULATORS'>('ALL');
+  const [selectedPlatformTab, setSelectedPlatformTab] = useState<'ALL' | 'PC' | 'DOS' | 'PLAYSTATION' | 'NINTENDO' | 'CONSOLE' | 'EMULATORS'>('ALL');
   const [copiedMagnet, setCopiedMagnet] = useState(false);
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
   const [isScannerOpen, setIsScannerOpen] = useState(false);
@@ -196,7 +196,8 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
 
   // Categorias de Plataformas detectadas no perfil canônico deste jogo
   const platformCategories = React.useMemo(() => {
-    const result: { id: 'PC' | 'DOS' | 'PLAYSTATION' | 'NINTENDO'; label: string; count: number; icon: any; color: string }[] = [];
+    const result: { id: 'PC' | 'DOS' | 'PLAYSTATION' | 'NINTENDO' | 'CONSOLE'; label: string; count: number; icon: any; color: string }[] = [];
+    const gamePlatLower = (game.platform || '').toLowerCase();
     
     const pcLinks = cleanDownloadLinks.filter(l => 
       l.platform === 'PC' || l.type === 'magnet' || l.type === 'torrent' || l.format === 'torrent'
@@ -208,25 +209,57 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
 
     const playstationLinks = cleanDownloadLinks.filter(l => 
       ['PS1', 'PS2', 'PS3', 'PS4', 'PS5', 'PSP', 'PS Vita'].includes(l.platform || '') || 
-      l.type === 'pkg' || l.format === 'pkg' || (l.format === 'iso' && !l.platform?.includes('Wii') && !l.platform?.includes('GameCube'))
+      l.type === 'pkg' || l.format === 'pkg' || (l.format === 'iso' && !l.platform?.includes('Wii') && !l.platform?.includes('GameCube') && !l.platform?.includes('Dreamcast'))
     );
 
     const nintendoLinks = cleanDownloadLinks.filter(l => 
-      ['Switch', 'Nintendo Switch', 'N64', 'GBA', 'GameCube', 'Wii'].includes(l.platform || '') || 
-      l.format === 'nsp' || l.format === 'xci' || (l.format === 'rom' && (l.platform === 'GBA' || l.platform === 'N64'))
+      ['Switch', 'Nintendo Switch', 'Nintendo 3DS', 'NDS', 'SNES', 'N64', 'GBA', 'GameCube', 'Wii'].includes(l.platform || '') || 
+      ['nsp', 'xci', 'nsz', 'cia', 'wad', 'rvz'].includes((l.format || '').toLowerCase()) ||
+      (l.format === 'rom' && ['GBA', 'N64', 'SNES', 'NDS'].includes(l.platform || ''))
     );
+
+    const genericConsoleLinks = cleanDownloadLinks.filter(l =>
+      ['Dreamcast', 'Xbox', 'Console', 'Emulador'].includes(l.platform || '') ||
+      ['cdi', 'chd'].includes((l.format || '').toLowerCase())
+    );
+
+    const hasPlaystationGame =
+      playstationLinks.length > 0 ||
+      game.hasPkgFormat ||
+      /(ps1|ps2|ps3|ps4|ps5|psp|vita|playstation)/i.test(gamePlatLower) ||
+      game.categories?.some(c => c.toLowerCase().includes('playstation') || /^ps[1-5p]/i.test(c));
+
+    const hasNintendoGame =
+      nintendoLinks.length > 0 ||
+      /(nintendo|switch|3ds|gamecube|wii|n64|gba|snes|nds)/i.test(gamePlatLower) ||
+      game.categories?.some(c => /(nintendo|switch|3ds|gamecube|wii|n64|gba|snes|nds)/i.test(c));
+
+    const isAnyConsoleSource =
+      ['NoPayStation', 'hShop', 'InternetArchive', 'CDRomance', 'RomsLab'].includes(game.sourceOrigin || '') ||
+      game.categories?.some(c => c.toLowerCase() === 'console' || c.toLowerCase() === 'consoles') ||
+      genericConsoleLinks.length > 0 ||
+      /(dreamcast|xbox|console)/i.test(gamePlatLower);
 
     if (pcLinks.length > 0 || game.hasPcTorrent) {
       result.push({ id: 'PC', label: 'PC Windows', count: pcLinks.length || 1, icon: Monitor, color: 'text-cyan-400' });
     }
-    if (dosLinks.length > 0 || game.sourceOrigin === 'DosGames' || (game.platform || '').toLowerCase() === 'ms-dos') {
+    if (dosLinks.length > 0 || game.sourceOrigin === 'DosGames' || gamePlatLower === 'ms-dos') {
       result.push({ id: 'DOS', label: 'MS-DOS', count: dosLinks.length || 1, icon: Tv, color: 'text-amber-400' });
     }
-    if (playstationLinks.length > 0 || game.hasPkgFormat || game.categories?.some(c => c.toLowerCase().includes('playstation') || c.startsWith('PS'))) {
+    if (hasPlaystationGame) {
       result.push({ id: 'PLAYSTATION', label: 'PlayStation', count: playstationLinks.length || 1, icon: Gamepad2, color: 'text-purple-400' });
     }
-    if (nintendoLinks.length > 0 || game.categories?.some(c => c.toLowerCase().includes('nintendo') || ['Switch', 'N64', 'GBA'].includes(c))) {
+    if (hasNintendoGame) {
       result.push({ id: 'NINTENDO', label: 'Nintendo', count: nintendoLinks.length || 1, icon: Disc, color: 'text-emerald-400' });
+    }
+    if (genericConsoleLinks.length > 0 || (isAnyConsoleSource && !hasPlaystationGame && !hasNintendoGame)) {
+      result.push({
+        id: 'CONSOLE',
+        label: game.platform && game.platform !== 'PC' ? `Console (${game.platform})` : 'Console',
+        count: genericConsoleLinks.length || cleanDownloadLinks.length || 1,
+        icon: Gamepad2,
+        color: 'text-indigo-400'
+      });
     }
 
     return result;
@@ -270,7 +303,10 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
   const isPortRelease = repackerName.includes('Brother') || game.id.startsWith('bg-');
   const isConsoleRelease =
     Boolean(game.hasPkgFormat) ||
-    cleanDownloadLinks.some(l => l.type === 'pkg' || ['iso', 'rom', 'nsp', 'xci', 'bin/cue'].includes((l.format || '').toLowerCase()));
+    ['NoPayStation', 'hShop', 'InternetArchive', 'CDRomance', 'RomsLab'].includes(game.sourceOrigin || '') ||
+    (game.categories || []).some(c => c.toLowerCase() === 'consoles' || c.toLowerCase() === 'console') ||
+    /(ps1|ps2|ps3|ps4|ps5|psp|vita|playstation|switch|3ds|gamecube|wii|dreamcast|n64|gba|snes|nds|xbox)/i.test(game.platform || '') ||
+    cleanDownloadLinks.some(l => l.type === 'pkg' || ['iso', 'rom', 'nsp', 'xci', 'nsz', 'bin/cue', 'cia', 'cdi', 'wad', 'chd', 'rvz'].includes((l.format || '').toLowerCase()));
   const isTorrentRepack =
     repackerName.includes('FitGirl') ||
     repackerName.includes('DODI') ||
@@ -542,6 +578,8 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
                           ? 'bg-cyan-500/25 text-cyan-200 border-cyan-400/50' 
                           : cat.id === 'PLAYSTATION' 
                           ? 'bg-purple-600/30 text-purple-200 border-purple-400/50' 
+                          : cat.id === 'CONSOLE'
+                          ? 'bg-indigo-600/30 text-indigo-200 border-indigo-400/50'
                           : 'bg-emerald-600/30 text-emerald-200 border-emerald-400/50'
                       }`}
                       title={`Versão disponível para ${cat.label}`}
@@ -1096,6 +1134,8 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
                                   ? 'bg-amber-400 text-slate-950 shadow-md shadow-amber-400/25 font-black'
                                   : cat.id === 'PLAYSTATION'
                                   ? 'bg-purple-600 text-white shadow-md shadow-purple-600/20 font-black'
+                                  : cat.id === 'CONSOLE'
+                                  ? 'bg-indigo-500 text-white shadow-md shadow-indigo-500/20 font-black'
                                   : 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20 font-black'
                                 : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
                             }`}
@@ -1569,10 +1609,11 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
                     ))}
 
                     {/* BUTTON 3: CONSOLE ISO & CLEAN ROMs (ROMSPURE & PRESERVAÇÃO) */}
-                    {(selectedPlatformTab === 'ALL' || selectedPlatformTab === 'PLAYSTATION' || selectedPlatformTab === 'NINTENDO') &&
+                    {(selectedPlatformTab === 'ALL' || selectedPlatformTab === 'PLAYSTATION' || selectedPlatformTab === 'NINTENDO' || selectedPlatformTab === 'CONSOLE') &&
                       cleanDownloadLinks
                         .filter(l => {
-                          const isIsoOrRom = l.format === 'iso' || l.format === 'rom' || l.format === 'bin/cue';
+                          const fmt = (l.format || '').toLowerCase();
+                          const isIsoOrRom = ['iso', 'rom', 'bin/cue', 'chd', 'rvz', 'cdi', 'wad', 'cia'].includes(fmt);
                           const isNotPkgOrTorrent = l.type !== 'pkg' && l.type !== 'magnet' && l.type !== 'torrent';
                           return isIsoOrRom && isNotPkgOrTorrent;
                         })
@@ -1632,10 +1673,10 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
                         </div>
                       ))}
 
-                    {/* BUTTON 4: NINTENDO SWITCH (NSP / XCI) */}
+                    {/* BUTTON 4: NINTENDO SWITCH (NSP / NSZ / XCI) */}
                     {(selectedPlatformTab === 'ALL' || selectedPlatformTab === 'NINTENDO') &&
                       cleanDownloadLinks
-                        .filter(l => l.format === 'nsp' || l.format === 'xci' || l.platform === 'Switch' || l.platform === 'Nintendo Switch')
+                        .filter(l => ['nsp', 'xci', 'nsz'].includes((l.format || '').toLowerCase()) || l.platform === 'Switch' || l.platform === 'Nintendo Switch')
                         .map(link => (
                         <div 
                           key={link.id}
@@ -1744,7 +1785,7 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
 
 
               {/* Other Links & Mirrors (Servidores Alternativos com Links Diretos nos Botões) */}
-              {cleanDownloadLinks.filter(l => (l.type === 'direct' || l.type === 'mirror') && !((l.type === 'direct' || l.format === 'direct') && (l.platform === 'PC' || !l.platform)) && l.format !== 'dos_play' && l.format !== 'dos_zip' && l.platform !== 'MS-DOS').length > 0 && (
+              {cleanDownloadLinks.filter(l => (l.type === 'direct' || l.type === 'mirror') && !((l.type === 'direct' || l.format === 'direct') && (l.platform === 'PC' || !l.platform)) && l.format !== 'dos_play' && l.format !== 'dos_zip' && l.platform !== 'MS-DOS' && !['iso', 'rom', 'bin/cue', 'chd', 'rvz', 'cdi', 'wad', 'cia', 'nsp', 'xci', 'nsz'].includes((l.format || '').toLowerCase())).length > 0 && (
                 <div className="space-y-3 pt-2">
                   <div className="flex items-center justify-between">
                     <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
@@ -1755,7 +1796,7 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-                    {cleanDownloadLinks.filter(l => (l.type === 'direct' || l.type === 'mirror') && !((l.type === 'direct' || l.format === 'direct') && (l.platform === 'PC' || !l.platform)) && l.format !== 'dos_play' && l.format !== 'dos_zip' && l.platform !== 'MS-DOS').map((link) => (
+                    {cleanDownloadLinks.filter(l => (l.type === 'direct' || l.type === 'mirror') && !((l.type === 'direct' || l.format === 'direct') && (l.platform === 'PC' || !l.platform)) && l.format !== 'dos_play' && l.format !== 'dos_zip' && l.platform !== 'MS-DOS' && !['iso', 'rom', 'bin/cue', 'chd', 'rvz', 'cdi', 'wad', 'cia', 'nsp', 'xci', 'nsz'].includes((l.format || '').toLowerCase())).map((link) => (
                       <div 
                         key={link.id}
                         className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800 flex items-center justify-between gap-3 hover:border-slate-700 transition-all"

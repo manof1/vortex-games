@@ -72,10 +72,27 @@ export const GameCard: React.FC<GameCardProps> = ({ game, rank }) => {
     if (repacker.includes('IGG-Games')) return 'bg-violet-500/20 text-violet-700 dark:text-violet-300 border-violet-500/30';
     if (repacker.includes('Igruha')) return 'bg-teal-500/20 text-teal-700 dark:text-teal-300 border-teal-500/30';
     if (repacker.includes('RepackLab')) return 'bg-fuchsia-500/20 text-fuchsia-700 dark:text-fuchsia-300 border-fuchsia-500/30';
+    if (repacker.includes('NoPayStation')) return 'bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 border-indigo-500/40';
+    if (repacker.includes('hShop')) return 'bg-rose-500/25 text-rose-700 dark:text-rose-300 border-rose-500/40';
+    if (repacker.includes('Internet Archive')) return 'bg-amber-500/25 text-amber-800 dark:text-amber-300 border-amber-500/40';
+    if (repacker.includes('CDRomance')) return 'bg-purple-500/25 text-purple-700 dark:text-purple-300 border-purple-500/40';
+    if (repacker.includes('RomsLab')) return 'bg-red-500/25 text-red-700 dark:text-red-300 border-red-500/40';
     if (repacker.includes('dos.games') || repacker.includes('MS-DOS')) return 'bg-amber-500/25 text-amber-800 dark:text-amber-300 border-amber-500/40';
     if (repacker.includes('ElAmigos')) return 'bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-500/30';
     return 'bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 border-cyan-500/30';
   };
+
+  const consoleOriginList = ['NoPayStation', 'hShop', 'InternetArchive', 'CDRomance', 'RomsLab'];
+  const consolePlatformRegex = /(ps1|ps2|ps3|ps4|ps5|psp|vita|playstation|switch|3ds|gamecube|wii|dreamcast|n64|gba|snes|nds|xbox)/i;
+  const isConsoleTitle =
+    consoleOriginList.includes(game.sourceOrigin || '') ||
+    Boolean(game.hasPkgFormat) ||
+    game.categories.some(c => c.toLowerCase() === 'consoles' || c.toLowerCase() === 'console') ||
+    consolePlatformRegex.test(game.platform || '');
+  const displayConsoleName =
+    (game.platform && game.platform.toLowerCase() !== 'pc' && game.platform.toLowerCase() !== 'windows')
+      ? game.platform
+      : (game.categories.find(c => consolePlatformRegex.test(c)) || 'Console');
 
   return (
     <div
@@ -197,6 +214,17 @@ export const GameCard: React.FC<GameCardProps> = ({ game, rank }) => {
               </span>
             )}
 
+            {/* Console Badge (GameCube, Dreamcast, Wii, PS1-PS5, Switch, 3DS) */}
+            {isConsoleTitle && (
+              <span
+                className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-indigo-500 text-white border border-indigo-300/80 font-extrabold flex items-center gap-0.5 shadow-sm"
+                title={`Jogo de Console — Plataforma: ${displayConsoleName}`}
+              >
+                <span>🎮</span>
+                <span>Console • {displayConsoleName}</span>
+              </span>
+            )}
+
             {/* +18 Adult Badge */}
             {adultContent && (
               <span
@@ -313,6 +341,9 @@ export const GameCard: React.FC<GameCardProps> = ({ game, rank }) => {
                     return 'GOG • DRM-Free';
                   }
                   return 'Repack • Torrent';
+                }
+                if (isConsoleTitle) {
+                  return `Console • ${displayConsoleName}`;
                 }
                 return game.categories[0] || 'Jogo Completo';
               })()}

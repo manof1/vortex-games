@@ -143,7 +143,8 @@ const DEFAULT_FILTERS: FilterState = {
   hideAdult: false,
   formatFilter: 'all',
   yearRange: 'all',
-  platform: 'all'
+  platform: 'all',
+  platformConsole: 'all'
 };
 
 interface StoredGameStats {

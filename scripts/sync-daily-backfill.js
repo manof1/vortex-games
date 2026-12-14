@@ -2856,9 +2856,11 @@ function formatConsoleBytes(rawBytes) {
 }
 
 function cleanConsoleGameTitle(raw) {
-  return decodeHtml(String(raw || ''))
+  const baseName = String(raw || '').split(/[\\/]/).pop() || String(raw || '');
+  return decodeHtml(baseName)
+    .replace(/[®™©]/g, '')
     .replace(/\.(?:7z|zip|rar|chd|iso|rvz|cso|cdi|wad|cia|nsp|xci|nsz|bin|cue)$/i, '')
-    .replace(/\s*\((?:USA|Europe|Japan|World|Rev\s*\d+|En(?:,[A-Za-z-]+)*|Disc\s*\d+|v\d+[^)]*|Proto|Beta|Unl|NTSC-U|PAL|PSN|PS1|PS2|PS3|PSP|Vita|3DS|Switch)\)/gi, '')
+    .replace(/\s*\((?:USA|Europe|Japan|World|Germany|France|Italy|Spain|Netherlands|Sweden|Denmark|Norway|Finland|Australia|Korea|Brazil|Asia|Rev\s*\d+|En(?:,[A-Za-z-]+)*|(?:CD|Disc|Disk)\s*\d+(?:\s*of\s*\d+)?|v\d+[^)]*|Proto|Beta|Demo|Promo|Sample|Unl|NTSC-U|NTSC-J|PAL|WiiWare|Virtual Console|DLC|Digital Download|Full Game|Rip|PSN|PS1|PS2|PS3|PSP|Vita|3DS|Switch|Selfboot|Echelon|Kalisto)\)/gi, '')
     .replace(/\s*\[[^\]]+\]/g, '')
     .replace(/\s+(?:Switch|NSP|XCI|NSZ)\s+(?:Free\s+Download|NSP\s+Free\s+Download)$/i, '')
     .replace(/\s+Free\s+Download$/i, '')
@@ -2882,24 +2884,305 @@ const KNOWN_CONSOLE_FRANCHISE_COVERS = [
   [/armored core/i, 'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/1888120/library_600x900.jpg']
 ];
 
-async function resolveLibRetroBoxArt(title, libretroRepo) {
-  const clean = cleanConsoleGameTitle(title);
-  for (const [rx, url] of KNOWN_CONSOLE_FRANCHISE_COVERS) {
-    if (rx.test(clean)) return url;
+const libretroTreeIndexCache = new Map();
+const consoleCoverLookupCache = new Map();
+
+function normalizeCoverMatchText(value) {
+  return decodeHtml(String(value || ''))
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/&/g, ' and ')
+    .replace(/['’`]/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function tokenizeCoverTitle(value) {
+  const norm = normalizeCoverMatchText(value);
+  return norm ? norm.split(/\s+/).filter(Boolean) : [];
+}
+
+function scoreCoverTitleMatch(query, candidateRaw) {
+  const qNorm = normalizeCoverMatchText(query);
+  const cNoTags = String(candidateRaw || '').replace(/\.png$/i, '').replace(/\([^)]*\)/g, ' ').replace(/\[[^\]]*\]/g, ' ');
+  const cNorm = normalizeCoverMatchText(cNoTags);
+  if (!qNorm || !cNorm) return 0;
+  if (qNorm === cNorm) return 1.0;
+
+  const qTokens = qNorm.split(/\s+/).filter(Boolean);
+  const cTokens = cNorm.split(/\s+/).filter(Boolean);
+  if (qTokens.length === 0 || cTokens.length === 0) return 0;
+
+  const qNums = qTokens.filter(t => /^\d+$/.test(t));
+  const cSet = new Set(cTokens);
+  for (const num of qNums) {
+    if (!cSet.has(num)) return 0;
   }
-  if (!libretroRepo || !clean) return DEFAULT_CONSOLE_COVER;
-  const safeName = clean.replace(/[&*/:`<>?\\|"]/g, '_');
-  const candidates = [
+
+  let hits = 0;
+  const qSet = new Set(qTokens);
+  for (const t of qSet) {
+    if (cSet.has(t)) hits++;
+  }
+  const dice = (2 * hits) / (qSet.size + cSet.size);
+  const containment = hits / Math.min(qSet.size, cSet.size);
+  if (cNorm.startsWith(qNorm) || qNorm.startsWith(cNorm)) {
+    return Math.max(dice, hits >= Math.min(2, qSet.size) ? 0.85 : dice);
+  }
+  if (hits >= 2 && containment >= 0.75) {
+    return Math.max(dice, 0.75);
+  }
+  return dice;
+}
+
+function getLibRetroRegionScore(fileName) {
+  if (/\((?:USA|World)\b/i.test(fileName)) return 10;
+  if (/\(Europe\b/i.test(fileName)) return 8;
+  if (/\((?:Australia|Brazil|Canada)\b/i.test(fileName)) return 7;
+  if (/\((?:Germany|France|Spain|Italy)\b/i.test(fileName)) return 5;
+  if (/\(Japan\b/i.test(fileName)) return 4;
+  return 6;
+}
+
+function getLibRetroTreeIndex(libretroRepo) {
+  const existing = libretroTreeIndexCache.get(libretroRepo);
+  if (existing) return existing;
+
+  const promise = (async () => {
+    try {
+      const rootRes = await fetch(`https://api.github.com/repos/libretro-thumbnails/${libretroRepo}/git/trees/master`, {
+        headers: { 'User-Agent': 'VortexGames-BoxArt/1.0', Accept: 'application/vnd.github+json' },
+        signal: AbortSignal.timeout(9000)
+      });
+      if (!rootRes.ok) return [];
+      const rootJson = await rootRes.json();
+      const boxartsNode = (rootJson?.tree || []).find(n => n?.path === 'Named_Boxarts' && n?.sha);
+      if (!boxartsNode?.sha) return [];
+
+      const treeRes = await fetch(`https://api.github.com/repos/libretro-thumbnails/${libretroRepo}/git/trees/${boxartsNode.sha}`, {
+        headers: { 'User-Agent': 'VortexGames-BoxArt/1.0', Accept: 'application/vnd.github+json' },
+        signal: AbortSignal.timeout(12000)
+      });
+      if (!treeRes.ok) return [];
+      const treeJson = await treeRes.json();
+      return (treeJson?.tree || [])
+        .filter(f => typeof f?.path === 'string' && /\.png$/i.test(f.path) && !/\b(?:Demo|Sampler|Taikenban|Trial Edition)\b/i.test(f.path))
+        .map(f => {
+          const base = f.path.replace(/\.png$/i, '').replace(/\([^)]*\)/g, ' ').replace(/\[[^\]]*\]/g, ' ');
+          return {
+            name: f.path,
+            baseNorm: normalizeCoverMatchText(base),
+            tokens: tokenizeCoverTitle(base),
+            regionScore: getLibRetroRegionScore(f.path)
+          };
+        });
+    } catch {
+      return [];
+    }
+  })();
+
+  libretroTreeIndexCache.set(libretroRepo, promise);
+  return promise;
+}
+
+async function lookupLibRetroFuzzyCover(cleanTitle, libretroRepo) {
+  if (!libretroRepo || !cleanTitle) return null;
+  const entries = await getLibRetroTreeIndex(libretroRepo);
+  if (entries.length > 0) {
+    let best = null;
+    for (const item of entries) {
+      const baseScore = scoreCoverTitleMatch(cleanTitle, item.name);
+      if (baseScore < 0.72) continue;
+      const totalScore = baseScore * 100 + item.regionScore;
+      if (!best || totalScore > best.score) {
+        best = { name: item.name, score: totalScore };
+      }
+    }
+    if (best) {
+      return `https://raw.githubusercontent.com/libretro-thumbnails/${libretroRepo}/master/Named_Boxarts/${encodeURIComponent(best.name)}`;
+    }
+  }
+
+  const safeName = cleanTitle.replace(/[&*/:`<>?\\|"]/g, '_');
+  const directCandidates = [
     `https://raw.githubusercontent.com/libretro-thumbnails/${libretroRepo}/master/Named_Boxarts/${encodeURIComponent(`${safeName} (USA).png`)}`,
-    `https://raw.githubusercontent.com/libretro-thumbnails/${libretroRepo}/master/Named_Boxarts/${encodeURIComponent(`${safeName} (Europe).png`)}`
+    `https://raw.githubusercontent.com/libretro-thumbnails/${libretroRepo}/master/Named_Boxarts/${encodeURIComponent(`${safeName} (Europe).png`)}`,
+    `https://raw.githubusercontent.com/libretro-thumbnails/${libretroRepo}/master/Named_Boxarts/${encodeURIComponent(`${safeName} (World).png`)}`
   ];
-  for (const url of candidates) {
+  for (const url of directCandidates) {
     try {
       const r = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(2200) });
       if (r.ok) return url;
     } catch {}
   }
-  return DEFAULT_CONSOLE_COVER;
+  return null;
+}
+
+function mapPlatformToLaunchBoxKeywords(platform) {
+  const low = (platform || '').toLowerCase();
+  if (low.includes('gamecube')) return ['gamecube'];
+  if (low.includes('dreamcast')) return ['dreamcast'];
+  if (low.includes('wii')) return ['wii'];
+  if (low.includes('3ds')) return ['3ds'];
+  if (low.includes('switch')) return ['switch'];
+  if (low.includes('vita')) return ['vita'];
+  if (low.includes('psp')) return ['psp', 'playstation portable'];
+  if (low.includes('ps3')) return ['playstation 3', 'ps3'];
+  if (low.includes('ps2')) return ['playstation 2', 'ps2'];
+  if (low.includes('ps1') || low.includes('psx')) return ['playstation'];
+  return [];
+}
+
+let lastLaunchBoxCallMs = 0;
+let launchBoxQueue = Promise.resolve();
+function scheduleLaunchBoxFetch(fn) {
+  const run = launchBoxQueue.then(async () => {
+    const wait = Math.max(0, 260 - (Date.now() - lastLaunchBoxCallMs));
+    if (wait > 0) await new Promise(r => setTimeout(r, wait));
+    lastLaunchBoxCallMs = Date.now();
+    return fn();
+  });
+  launchBoxQueue = run.catch(() => undefined);
+  return run;
+}
+
+async function lookupLaunchBoxCover(cleanTitle, platform) {
+  if (!cleanTitle || cleanTitle.length < 2) return null;
+  return scheduleLaunchBoxFetch(async () => {
+    try {
+      const query = cleanTitle.replace(/\s+-\s+/g, ' ').replace(/\s+(?:PS Vita Beta|PSP)$/i, '').slice(0, 70);
+      const url = `https://gamesdb.launchbox-app.com/games/results/${encodeURIComponent(query)}`;
+      const res = await fetch(url, { headers: { 'User-Agent': BOT_UA }, signal: AbortSignal.timeout(7000) });
+      if (!res.ok) return null;
+      const html = await res.text();
+      const cards = html.split(/<a[^>]+href="\/games\/details\/[^"]+"[^>]*>/i).slice(1);
+      const platKeywords = mapPlatformToLaunchBoxKeywords(platform);
+
+      let best = null;
+      for (const card of cards.slice(0, 18)) {
+        const img = card.match(/https:\/\/images\.launchbox-app\.com\/[a-z0-9._/-]+\.(?:jpg|jpeg|png|webp)/i)?.[0];
+        if (!img) continue;
+        const cardTitle = decodeHtml(card.match(/<h4[^>]*>([\s\S]*?)<\/h4>/i)?.[1] || card.match(/alt="([^"]+)"/i)?.[1] || '');
+        const cardPlat = decodeHtml(card.match(/class="[^"]*platform[^"]*"[^>]*>([\s\S]*?)<\/[^>]+>/i)?.[1] || card).toLowerCase();
+        const sim = scoreCoverTitleMatch(query, cardTitle);
+        if (sim < 0.65) continue;
+
+        const platBonus = platKeywords.length === 0 || platKeywords.some(k => cardPlat.includes(k)) ? 12 : 0;
+        const total = sim * 100 + platBonus;
+        if (!best || total > best.score) {
+          best = { img, score: total };
+        }
+      }
+      return best ? best.img : null;
+    } catch {
+      return null;
+    }
+  });
+}
+
+let lastWikiCallMs = 0;
+let wikiQueue = Promise.resolve();
+function scheduleWikiFetch(fn) {
+  const run = wikiQueue.then(async () => {
+    const wait = Math.max(0, 220 - (Date.now() - lastWikiCallMs));
+    if (wait > 0) await new Promise(r => setTimeout(r, wait));
+    lastWikiCallMs = Date.now();
+    return fn();
+  });
+  wikiQueue = run.catch(() => undefined);
+  return run;
+}
+
+async function lookupWikipediaCover(cleanTitle, platform) {
+  if (!cleanTitle || cleanTitle.length < 3) return null;
+  return scheduleWikiFetch(async () => {
+    try {
+      const baseQuery = cleanTitle.replace(/\s+-\s+/g, ' ').replace(/\s+(?:PS Vita Beta|PSP)$/i, '').slice(0, 70);
+      const wikiUa = 'VortexGamesBoxArt/1.0 (https://vortexgames.app; contact@vortexgames.app)';
+      const searchUrl = `https://en.wikipedia.org/w/api.php?action=opensearch&search=${encodeURIComponent(baseQuery)}&limit=4&format=json`;
+      const res = await fetch(searchUrl, { headers: { 'User-Agent': wikiUa }, signal: AbortSignal.timeout(5000) });
+      if (!res.ok) return null;
+      const data = await res.json();
+      const titles = Array.isArray(data?.[1]) ? data[1] : [];
+
+      for (const pageTitle of titles.slice(0, 2)) {
+        const cleanPageTitle = pageTitle.replace(/\s*\((?:video game|\d{4} video game|game)\)/i, '').trim();
+        if (scoreCoverTitleMatch(baseQuery, cleanPageTitle) < 0.55) continue;
+
+        const sumRes = await fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(pageTitle)}`, {
+          headers: { 'User-Agent': wikiUa },
+          signal: AbortSignal.timeout(4500)
+        });
+        if (!sumRes.ok) continue;
+        const sum = await sumRes.json();
+        const thumb = sum?.thumbnail?.source || sum?.originalimage?.source || '';
+        if (!thumb || /\.svg$/i.test(thumb)) continue;
+        const contextText = `${sum?.description || ''} ${sum?.extract || ''}`.toLowerCase();
+        const looksLikeGame = /(video game|playstation|nintendo|gamecube|dreamcast|wii|xbox|arcade|console|released in)/i.test(contextText)
+          || (platform && contextText.includes(platform.toLowerCase()));
+        if (looksLikeGame) return thumb;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  });
+}
+
+async function lookupSteamCover(cleanTitle) {
+  if (!cleanTitle || cleanTitle.length < 3) return null;
+  try {
+    const query = cleanTitle.replace(/\s+-\s+/g, ' ').slice(0, 70);
+    const res = await fetch(`https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(query)}&l=english&cc=US`, {
+      headers: { 'User-Agent': BOT_UA },
+      signal: AbortSignal.timeout(4500)
+    });
+    if (!res.ok) return null;
+    const json = await res.json();
+    const items = Array.isArray(json?.items) ? json.items : [];
+    for (const item of items.slice(0, 3)) {
+      if (!item?.id || !item?.name) continue;
+      if (scoreCoverTitleMatch(cleanTitle, item.name) < 0.72) continue;
+      const cover = `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${item.id}/library_600x900.jpg`;
+      const head = await fetch(cover, { method: 'HEAD', signal: AbortSignal.timeout(2500) }).catch(() => null);
+      if (head?.ok) return cover;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+async function resolveConsoleBoxArt(title, platform, libretroRepo, fallbackUrl = DEFAULT_CONSOLE_COVER) {
+  const clean = cleanConsoleGameTitle(title);
+  if (!clean) return fallbackUrl;
+
+  const cacheKey = `${libretroRepo || platform}::${clean.toLowerCase()}`;
+  const cached = consoleCoverLookupCache.get(cacheKey);
+  if (cached) return cached;
+
+  const resolver = (async () => {
+    const lrCover = await lookupLibRetroFuzzyCover(clean, libretroRepo);
+    if (lrCover) return lrCover;
+
+    const lbCover = await lookupLaunchBoxCover(clean, platform);
+    if (lbCover) return lbCover;
+
+    const steamCover = await lookupSteamCover(clean);
+    if (steamCover) return steamCover;
+
+    const wikiCover = await lookupWikipediaCover(clean, platform);
+    if (wikiCover) return wikiCover;
+
+    for (const [rx, url] of KNOWN_CONSOLE_FRANCHISE_COVERS) {
+      if (rx.test(clean)) return url;
+    }
+    return fallbackUrl;
+  })();
+
+  consoleCoverLookupCache.set(cacheKey, resolver);
+  return resolver;
 }
 
 function buildConsoleRequirements(platform, sizeLabel, firmware) {
@@ -3049,7 +3332,7 @@ async function syncNoPayStationConsole({ existingIds, existingSlugs, initialCoun
         slice.map(async ({ item, isNew }) => {
           const cleanTitle = cleanConsoleGameTitle(item.rawName);
           if (!cleanTitle) return null;
-          const coverUrl = await resolveLibRetroBoxArt(cleanTitle, item.feed.libretro);
+          const coverUrl = await resolveConsoleBoxArt(cleanTitle, item.feed.platform, item.feed.libretro);
           const slugBase = makeSlug(`${cleanTitle}-${item.feed.key}-${item.titleId}`);
           const slug = ensureUniqueSlug(slugBase, 'nps', existingSlugs);
           const releaseYear = Number(item.createdAtIso.slice(0, 4)) || 2014;
@@ -3099,7 +3382,7 @@ async function syncNoPayStationConsole({ existingIds, existingSlugs, initialCoun
               short_description: `${cleanTitle} para ${item.feed.platform} (${item.region}) em formato .PKG direto da CDN PlayStation via NoPayStation.`,
               description: `${cleanTitle} [${item.titleId}] — pacote oficial ${item.feed.platform} (${item.region}) indexado pelo NoPayStation com link direto dos servidores PlayStation sem anúncios.${licenseHint}`,
               genres: mapGenres(cleanTitle),
-              categories: ['NoPayStation', 'PlayStation', item.feed.platform, 'Preservação de Consoles'],
+              categories: ['Consoles', item.feed.platform, 'NoPayStation', 'PlayStation'],
               release_year: releaseYear,
               release_date: item.createdAtIso.slice(0, 10),
               developer: 'PlayStation Store Archive',
@@ -3236,68 +3519,79 @@ async function syncHShop3ds({ existingIds, existingSlugs, initialCountInDb, oldL
 
     if (regTotalSum > 0) totalAvailable = regTotalSum;
 
-    for (const { item } of collected) {
-      const cleanTitle = cleanConsoleGameTitle(item.rawTitle);
-      if (!cleanTitle) continue;
-      const id = `hshop-3ds-${item.hshopId}`;
-      const iconUrl = `https://hshop.erista.me/api/title/${item.hshopId}/icon`;
-      const slug = ensureUniqueSlug(makeSlug(`${cleanTitle}-3ds-${item.hshopId}`), '3ds', existingSlugs);
-      const isAdult = CONSOLE_ADULT_RX.test(cleanTitle);
+    const batchSize = 20;
+    for (let i = 0; i < collected.length; i += batchSize) {
+      const slice = collected.slice(i, i + batchSize);
+      const built = await Promise.all(
+        slice.map(async ({ item }) => {
+          const cleanTitle = cleanConsoleGameTitle(item.rawTitle);
+          if (!cleanTitle) return null;
+          const id = `hshop-3ds-${item.hshopId}`;
+          const iconUrl = `https://hshop.erista.me/api/title/${item.hshopId}/icon`;
+          const coverUrl = await resolveConsoleBoxArt(cleanTitle, 'Nintendo 3DS', 'Nintendo_-_Nintendo_3DS', iconUrl);
+          const slug = ensureUniqueSlug(makeSlug(`${cleanTitle}-3ds-${item.hshopId}`), '3ds', existingSlugs);
+          const isAdult = CONSOLE_ADULT_RX.test(cleanTitle);
 
-      rowsToInsert.push({
-        id,
-        title: cleanTitle.slice(0, 100),
-        slug,
-        cover_url: iconUrl,
-        banner_url: iconUrl,
-        short_description: `${cleanTitle} para Nintendo 3DS (${item.region}) em formato .CIA verificado pela hShop, livre de anúncios.`,
-        description: `${cleanTitle} [${item.productCode || item.titleId || item.hshopId}] — arquivo .CIA preservado pela hShop (Erista) para instalação direta em Nintendo 3DS via FBI / app 3hs ou emuladores Citra / Azahar.`,
-        genres: [...mapGenres(cleanTitle), ...(isAdult ? ['Adulto 18+'] : [])],
-        categories: ['hShop', 'Nintendo', 'Nintendo 3DS', 'Preservação de Consoles', ...(isAdult ? ['Adulto 18+'] : [])],
-        release_year: 2016,
-        release_date: 'Nintendo 3DS',
-        developer: 'Nintendo 3DS Library',
-        publisher: 'hShop (Erista)',
-        repacker: 'hShop (3DS)',
-        version: `Nintendo 3DS • ${item.region}${item.productCode ? ` [${item.productCode}]` : ''}`,
-        repack_size: item.sizeLabel,
-        original_size: item.sizeLabel,
-        crack_status: 'DRM Free',
-        crack_group: 'hShop Preservation (.CIA)',
-        title_id: item.titleId || item.productCode || undefined,
-        firmware: 'Luma3DS (FBI / 3hs) / Citra / Azahar',
-        source_origin: 'hShop',
-        has_pkg_format: false,
-        has_pc_torrent: false,
-        has_pt_br_audio: false,
-        has_pt_br_subs: false,
-        download_links: [
-          {
-            id: `dl-${id}-cia`,
-            type: 'direct',
-            format: 'cia',
+          return {
+            id,
+            title: cleanTitle.slice(0, 100),
+            slug,
+            cover_url: coverUrl,
+            banner_url: coverUrl,
+            short_description: `${cleanTitle} para Nintendo 3DS (${item.region}) em formato .CIA verificado pela hShop, livre de anúncios.`,
+            description: `${cleanTitle} [${item.productCode || item.titleId || item.hshopId}] — arquivo .CIA preservado pela hShop (Erista) para instalação direta em Nintendo 3DS via FBI / app 3hs ou emuladores Citra / Azahar.`,
+            genres: [...mapGenres(cleanTitle), ...(isAdult ? ['Adulto 18+'] : [])],
+            categories: ['Consoles', 'Nintendo 3DS', 'hShop', 'Nintendo', ...(isAdult ? ['Adulto 18+'] : [])],
+            release_year: 2016,
+            release_date: 'Nintendo 3DS',
+            developer: 'Nintendo 3DS Library',
+            publisher: 'hShop (Erista)',
+            repacker: 'hShop (3DS)',
+            version: `Nintendo 3DS • ${item.region}${item.productCode ? ` [${item.productCode}]` : ''}`,
+            repack_size: item.sizeLabel,
+            original_size: item.sizeLabel,
+            crack_status: 'DRM Free',
+            crack_group: 'hShop Preservation (.CIA)',
+            title_id: item.titleId || item.productCode || undefined,
+            firmware: 'Luma3DS (FBI / 3hs) / Citra / Azahar',
+            source_origin: 'hShop',
+            has_pkg_format: false,
+            has_pc_torrent: false,
+            has_pt_br_audio: false,
+            has_pt_br_subs: false,
+            download_links: [
+              {
+                id: `dl-${id}-cia`,
+                type: 'direct',
+                format: 'cia',
+                platform: 'Nintendo 3DS',
+                label: `Página Oficial hShop (.CIA / QR Code FBI • ${item.region})`,
+                url: `https://hshop.erista.me/t/${item.hshopId}`,
+                size: item.sizeLabel,
+                hostName: 'hShop (Sem Anúncios)',
+                titleId: item.titleId || item.productCode,
+                firmware: 'Luma3DS / 3hs / Citra'
+              }
+            ],
+            system_requirements: buildConsoleRequirements('Nintendo 3DS', item.sizeLabel, 'Luma3DS / Citra / Azahar (.CIA)'),
+            screenshots: [coverUrl],
+            tags: ['hShop', 'Nintendo 3DS', 'CIA', item.region, ...(isAdult ? ['Adulto 18+'] : [])],
+            rating: 0,
+            total_votes: 0,
+            downloads_count: 0,
+            views_count: 0,
+            is_featured: false,
+            is_trending: false,
             platform: 'Nintendo 3DS',
-            label: `Página Oficial hShop (.CIA / QR Code FBI • ${item.region})`,
-            url: `https://hshop.erista.me/t/${item.hshopId}`,
-            size: item.sizeLabel,
-            hostName: 'hShop (Sem Anúncios)',
-            titleId: item.titleId || item.productCode,
-            firmware: 'Luma3DS / 3hs / Citra'
-          }
-        ],
-        system_requirements: buildConsoleRequirements('Nintendo 3DS', item.sizeLabel, 'Luma3DS / Citra / Azahar (.CIA)'),
-        screenshots: [iconUrl],
-        tags: ['hShop', 'Nintendo 3DS', 'CIA', item.region, ...(isAdult ? ['Adulto 18+'] : [])],
-        rating: 0,
-        total_votes: 0,
-        downloads_count: 0,
-        views_count: 0,
-        is_featured: false,
-        is_trending: false,
-        platform: 'Nintendo 3DS',
-        created_at: new Date().toISOString()
-      });
-      oldAdded++;
+            created_at: new Date().toISOString()
+          };
+        })
+      );
+      for (const row of built) {
+        if (!row) continue;
+        rowsToInsert.push(row);
+        oldAdded++;
+      }
     }
   } catch (err) {
     console.error('[hShop] Erro:', err?.message);
@@ -3398,7 +3692,7 @@ async function syncInternetArchiveConsoles({ existingIds, existingSlugs, initial
       const built = await Promise.all(
         slice.map(async ({ col, file, id }) => {
           const cleanTitle = cleanConsoleGameTitle(file.name);
-          const coverUrl = await resolveLibRetroBoxArt(cleanTitle, col.libretro);
+          const coverUrl = await resolveConsoleBoxArt(cleanTitle, col.platform, col.libretro);
           const sizeLabel = formatConsoleBytes(file.size);
           const slug = ensureUniqueSlug(makeSlug(`${cleanTitle}-${col.key}`), 'ia', existingSlugs);
           const dlUrl = `https://archive.org/download/${col.identifier}/${String(file.name).split('/').map(encodeURIComponent).join('/')}`;
@@ -3412,7 +3706,7 @@ async function syncInternetArchiveConsoles({ existingIds, existingSlugs, initial
             short_description: `${cleanTitle} para ${col.platform} preservado no Internet Archive com download direto sem anúncios (${sizeLabel}).`,
             description: `${cleanTitle} — imagem preservada na coleção pública ${col.identifier} do Internet Archive para ${col.platform}, pronta para download direto sem encurtadores ou pop-ups.`,
             genres: mapGenres(cleanTitle),
-            categories: ['Internet Archive', col.platform, 'Preservação de Consoles', 'Retrô & Clássicos'],
+            categories: ['Consoles', col.platform, 'Internet Archive', 'Retrô & Clássicos'],
             release_year: 2003,
             release_date: col.platform,
             developer: `${col.platform} Preservation`,
@@ -3595,7 +3889,7 @@ async function hydrateCdRomanceEntry({ pageUrl, isNew, existingIds, existingSlug
         short_description: descText.slice(0, 180) + (descText.length > 180 ? '...' : ''),
         description: descText,
         genres: mapGenres(`${title} ${descText}`),
-        categories: ['CDRomance', platform, 'Preservação de Consoles', 'Retrô & Clássicos'],
+        categories: ['Consoles', platform, 'CDRomance', 'Retrô & Clássicos'],
         release_year: parsedDate.getFullYear() || 2024,
         release_date: createdAtIso.slice(0, 10),
         developer: 'CDRomance Community',
@@ -3796,7 +4090,7 @@ async function hydrateRomsLabPostCli(wpPost, isNew, existingIds, existingSlugs) 
         short_description: `${cleanTitle} para Nintendo Switch (NSP/XCI) via RomsLab${isAdult ? ' (Adulto +18)' : ''}.`,
         description: `${cleanTitle} — dump completo para Nintendo Switch (compatível com console Atmosphere CFW e emuladores Ryujinx/Sudachi) com mirrors diretos verificados.`,
         genres,
-        categories: ['RomsLab', 'Nintendo', 'Nintendo Switch', ...(isAdult ? ['Adulto 18+'] : ['Lançamentos'])],
+        categories: ['Consoles', 'Nintendo Switch', 'RomsLab', 'Nintendo', ...(isAdult ? ['Adulto 18+'] : ['Lançamentos'])],
         release_year: pubDate.getFullYear() || 2026,
         release_date: createdIso.slice(0, 10),
         developer: 'Nintendo Switch Release',

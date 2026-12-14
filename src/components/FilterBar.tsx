@@ -1,11 +1,12 @@
-import React from 'react';
-import { SlidersHorizontal, ArrowUpDown, X, Globe, Layers, EyeOff, Eye } from 'lucide-react';
+import React, { useState } from 'react';
+import { SlidersHorizontal, ArrowUpDown, X, Globe, Layers, EyeOff, Eye, ChevronDown } from 'lucide-react';
 import { useGame } from '../context/GameContext';
 import { useLanguage } from '../context/LanguageContext';
 
 export const FilterBar: React.FC = () => {
   const { filters, setFilters, isAdultVerified, adultBlurEnabled, setAdultBlurEnabled } = useGame();
   const { t, language, setLanguage, supportedLanguages } = useLanguage();
+  const [openBrandMenu, setOpenBrandMenu] = useState<'playstation' | 'nintendo' | 'retro' | null>(null);
 
   const CATEGORIES = [
     { id: 'Todos', label: t('filter.allGames', 'Todos os Jogos') },
@@ -51,9 +52,12 @@ export const FilterBar: React.FC = () => {
     filters.search !== '' ||
     filters.onlyPtBr ||
     Boolean(filters.hideAdult) ||
+    (filters.platform && filters.platform !== 'all') ||
+    (filters.platformConsole && filters.platformConsole !== 'all') ||
     (filters.formatFilter && filters.formatFilter !== 'all');
 
   const clearFilters = () => {
+    setOpenBrandMenu(null);
     setFilters(prev => ({
       ...prev,
       genre: 'Todos',
@@ -61,34 +65,87 @@ export const FilterBar: React.FC = () => {
       repacker: 'Todos',
       search: '',
       yearRange: 'all',
+      platform: 'all',
+      platformConsole: 'all',
       onlyPtBr: false,
       hideAdult: false,
       sortBy: 'latest'
     }));
   };
 
+  const BRAND_CONSOLES: Record<'playstation' | 'nintendo' | 'retro', Array<{ id: string; label: string }>> = {
+    playstation: [
+      { id: 'all', label: 'Todos' },
+      { id: 'ps1', label: 'PlayStation' },
+      { id: 'ps2', label: 'PlayStation 2' },
+      { id: 'ps3', label: 'PlayStation 3' },
+      { id: 'ps4', label: 'PlayStation 4' },
+      { id: 'psp', label: 'PSP' },
+      { id: 'psvita', label: 'PS Vita' },
+    ],
+    nintendo: [
+      { id: 'all', label: 'Todos' },
+      { id: 'snes', label: 'SNES' },
+      { id: 'n64', label: 'N64' },
+      { id: 'gamecube', label: 'GameCube' },
+      { id: 'wii', label: 'Wii' },
+      { id: 'gba', label: 'GBA' },
+      { id: 'nds', label: 'Nintendo DS' },
+      { id: '3ds', label: '3DS' },
+      { id: 'switch', label: 'Switch' },
+    ],
+    retro: [
+      { id: 'all', label: 'Todos' },
+      { id: 'dreamcast', label: 'Sega Dreamcast' },
+      { id: 'msdos', label: 'MS-DOS (Online)' },
+      { id: 'emulador', label: 'Outros Clássicos / Emulador' },
+    ],
+  };
+
   const PLATFORMS = [
-    { id: 'all' as const, label: 'Todas as Plataformas', icon: '🌐' },
-    { id: 'pc' as const, label: 'PC Windows (Torrents)', icon: '🖥️' },
-    { id: 'playstation' as const, label: 'PlayStation (PS4, PS3, PS2, PS1, PSP, Vita)', icon: '🎮' },
-    { id: 'nintendo' as const, label: 'Nintendo (Switch, 3DS, Wii, GC, N64, GBA)', icon: '🕹️' },
-    { id: 'retro' as const, label: 'Retrô & Clássicos', icon: '👾' },
+    { id: 'all' as const, label: 'Todas as Plataformas', icon: '🌐', hasMenu: false },
+    { id: 'pc' as const, label: 'PC Windows (Torrents)', icon: '🖥️', hasMenu: false },
+    { id: 'playstation' as const, label: 'PlayStation', icon: '🎮', hasMenu: true },
+    { id: 'nintendo' as const, label: 'Nintendo', icon: '🍄', hasMenu: true },
+    { id: 'retro' as const, label: 'Retrô & Clássicos', icon: '👾', hasMenu: true },
   ];
+
+  const getActiveConsoleSuffix = (brandId: 'playstation' | 'nintendo' | 'retro') => {
+    if ((filters.platform || 'all') !== brandId) return '';
+    const subId = filters.platformConsole || 'all';
+    if (subId === 'all') return '';
+    const match = BRAND_CONSOLES[brandId].find(c => c.id === subId);
+    return match ? ` • ${match.label}` : '';
+  };
 
   return (
     <div className="w-full space-y-3 mb-6 bg-white dark:bg-slate-900/50 p-4 rounded-2xl border border-slate-200 dark:border-slate-800/80 shadow-sm transition-colors">
       
-      {/* 1. SELETOR DE PLATAFORMAS (PC VS CONSOLES) */}
+      {/* 1. SELETOR DE PLATAFORMAS (PC VS CONSOLES COM SUBMENU EXPANSÍVEL) */}
       <div className="flex items-center gap-1.5 overflow-x-auto py-1 scrollbar-none pb-2.5 border-b border-slate-200 dark:border-slate-800/80">
         <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mr-1 shrink-0">
           Plataforma:
         </span>
         {PLATFORMS.map(p => {
           const isSelected = (filters.platform || 'all') === p.id;
+          const isMenuOpen = p.hasMenu && openBrandMenu === p.id;
+          const suffix = p.hasMenu ? getActiveConsoleSuffix(p.id as 'playstation' | 'nintendo' | 'retro') : '';
           return (
             <button
               key={p.id}
-              onClick={() => setFilters(prev => ({ ...prev, platform: p.id }))}
+              type="button"
+              onClick={() => {
+                if (p.hasMenu) {
+                  const brandId = p.id as 'playstation' | 'nintendo' | 'retro';
+                  setOpenBrandMenu(prev => (prev === brandId ? null : brandId));
+                  if ((filters.platform || 'all') !== brandId) {
+                    setFilters(prev => ({ ...prev, platform: brandId, platformConsole: 'all' }));
+                  }
+                } else {
+                  setOpenBrandMenu(null);
+                  setFilters(prev => ({ ...prev, platform: p.id, platformConsole: 'all' }));
+                }
+              }}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all duration-200 cursor-pointer flex items-center gap-1.5 ${
                 isSelected
                   ? 'bg-purple-600 text-white shadow-md shadow-purple-600/25 ring-1 ring-purple-400'
@@ -96,7 +153,10 @@ export const FilterBar: React.FC = () => {
               }`}
             >
               <span>{p.icon}</span>
-              <span>{p.label}</span>
+              <span>{p.label}{suffix}</span>
+              {p.hasMenu && (
+                <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${isMenuOpen ? 'rotate-180' : ''}`} />
+              )}
             </button>
           );
         })}
@@ -144,6 +204,52 @@ export const FilterBar: React.FC = () => {
           )}
         </div>
       </div>
+
+      {/* SUBMENU EXPANSÍVEL DE CONSOLES DA MARCA SELECIONADA */}
+      {openBrandMenu && (
+        <div className="flex flex-wrap items-center gap-1.5 px-3 py-2.5 rounded-xl bg-slate-100/90 dark:bg-slate-950/70 border border-purple-500/30 shadow-inner animate-fadeIn">
+          <span className="text-[10px] font-black uppercase tracking-wider text-purple-600 dark:text-purple-400 mr-1 shrink-0">
+            {openBrandMenu === 'playstation'
+              ? 'Consoles PlayStation:'
+              : openBrandMenu === 'nintendo'
+              ? 'Consoles Nintendo:'
+              : 'Outros Sistemas Retrô:'}
+          </span>
+          {BRAND_CONSOLES[openBrandMenu].map(item => {
+            const isActiveConsole =
+              (filters.platform || 'all') === openBrandMenu &&
+              (filters.platformConsole || 'all') === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setFilters(prev => ({
+                    ...prev,
+                    platform: openBrandMenu,
+                    platformConsole: item.id
+                  }));
+                }}
+                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                  isActiveConsole
+                    ? 'bg-purple-600 text-white shadow-sm shadow-purple-600/30 ring-1 ring-purple-400'
+                    : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-purple-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800'
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setOpenBrandMenu(null)}
+            className="ml-auto p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white transition-colors cursor-pointer"
+            title="Fechar lista de consoles"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* Dropdown controls for categories, sorting, filters & language (single row on desktop) */}
       <div className="flex flex-wrap xl:flex-nowrap items-center gap-2 pt-0.5 text-xs overflow-x-auto scrollbar-none">
