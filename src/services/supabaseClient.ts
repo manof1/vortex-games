@@ -413,7 +413,12 @@ export async function fetchCommentsFromSupabase(likedIds?: Set<string>): Promise
     ]);
 
     return (data || [])
-      .filter((row: any) => !ignoredTestIds.has(String(row.id)) && row.author_name !== '__test_verify__' && row.author_name !== 'Teste_Verificacao')
+      .filter((row: any) =>
+        !ignoredTestIds.has(String(row.id)) &&
+        row.author_name !== '__test_verify__' &&
+        row.author_name !== 'Teste_Verificacao' &&
+        row.author_role !== 'retro_score'
+      )
       .map((row: any) => mapSupabaseComment(row, likedIds));
   } catch (err) {
     console.warn('Exceção ao buscar comentários do Supabase:', err);

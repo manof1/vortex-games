@@ -105,6 +105,9 @@ interface GameContextType {
   isUtilitiesOpen: boolean;
   setIsUtilitiesOpen: (open: boolean) => void;
   openUtilities: () => void;
+  // Retro Ranking Hall of Fame
+  isRetroRankingOpen: boolean;
+  setIsRetroRankingOpen: (open: boolean) => void;
   // Thematic Lists (Listas Temáticas)
   activeThematicListId: string | null;
   setActiveThematicListId: (listId: string | null) => void;
@@ -705,6 +708,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isCanIRunItOpen, setIsCanIRunItOpenState] = useState(false);
   const [canIRunItGame, setCanIRunItGame] = useState<Game | null>(null);
   const [isUtilitiesOpen, setIsUtilitiesOpenState] = useState(false);
+  const [isRetroRankingOpen, setIsRetroRankingOpen] = useState(false);
 
   const resetOtherMainViews = () => {
     setIsLibraryOpenState(false);
@@ -1616,6 +1620,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isUtilitiesOpen,
         setIsUtilitiesOpen,
         openUtilities,
+        isRetroRankingOpen,
+        setIsRetroRankingOpen,
         activeThematicListId,
         setActiveThematicListId,
         addGame,

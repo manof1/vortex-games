@@ -300,6 +300,57 @@ function devApiPlugin() {
             return;
           }
         }
+        if (url.pathname === '/api/retro-games') {
+          try {
+            const retroHandler = (await import('./api/retro-games.ts')).default;
+            const query = Object.fromEntries(url.searchParams.entries());
+            let body: any = {};
+            if (req.method === 'POST') {
+              const buffers: any[] = [];
+              for await (const chunk of req) {
+                buffers.push(chunk);
+              }
+              const data = Buffer.concat(buffers).toString();
+              try { body = JSON.parse(data); } catch {}
+            }
+            const vercelReq = {
+              method: req.method,
+              query,
+              body,
+              headers: req.headers
+            };
+            const vercelRes = {
+              status(code: number) {
+                res.statusCode = code;
+                return this;
+              },
+              setHeader(name: string, value: string) {
+                res.setHeader(name, value);
+                return this;
+              },
+              json(data: any) {
+                if (!res.getHeader('Content-Type')) {
+                  res.setHeader('Content-Type', 'application/json');
+                }
+                res.end(JSON.stringify(data));
+              },
+              send(bodyData: any) {
+                res.end(bodyData);
+              },
+              end(chunk?: any) {
+                res.end(chunk);
+              }
+            };
+            await retroHandler(vercelReq, vercelRes);
+            return;
+          } catch (err: any) {
+            console.error('Error in dev /api/retro-games middleware:', err);
+            res.statusCode = 500;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ error: err.message }));
+            return;
+          }
+        }
         next();
       });
     }

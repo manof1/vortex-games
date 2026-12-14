@@ -2,7 +2,7 @@ export interface DownloadLink {
   id: string;
   type: 'magnet' | 'torrent' | 'direct' | 'mirror' | 'pkg' | 'pt_br_patch';
   format?: 'torrent' | 'pkg' | 'direct' | 'magnet' | 'pt_br_patch' | 'iso' | 'rom' | 'nsp' | 'xci' | 'nsz' | 'cia' | 'chd' | 'rvz' | 'cdi' | 'wad' | 'bin/cue' | 'dos_play' | 'dos_zip';
-  platform?: 'PC' | 'MS-DOS' | 'PS4' | 'PS3' | 'PS5' | 'PS1' | 'PS2' | 'PSP' | 'PS Vita' | 'Switch' | 'Nintendo Switch' | 'Nintendo 3DS' | 'N64' | 'GBA' | 'SNES' | 'NDS' | 'GameCube' | 'Wii' | 'Dreamcast' | 'Emulador';
+  platform?: 'PC' | 'MS-DOS' | 'PS4' | 'PS3' | 'PS5' | 'PS1' | 'PS2' | 'PSP' | 'PS Vita' | 'Switch' | 'Nintendo Switch' | 'Nintendo 3DS' | 'N64' | 'GBA' | 'SNES' | 'NES' | 'GB' | 'GBC' | 'NDS' | 'GameCube' | 'Wii' | 'Dreamcast' | 'Mega Drive' | 'Master System' | 'Game Gear' | 'PC Engine' | 'Emulador';
   label: string;
   url: string;
   seeders?: number;
