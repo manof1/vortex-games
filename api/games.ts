@@ -80,6 +80,8 @@ function sanitizeSlimLinks(rawLinks: any): any[] {
       type: link.type,
       format: link.format,
       platform: link.platform,
+      label: link.label,
+      url: link.url,
       hostName: link.hostName,
       size: link.size,
       language: link.language,

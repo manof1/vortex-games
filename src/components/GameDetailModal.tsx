@@ -47,6 +47,8 @@ import { useGame } from '../context/GameContext';
 import { generatePcGamingWikiLocalizations, getPcGamingWikiUrl } from '../utils/localizationGenerator';
 import { SourceScannerModal } from './SourceScannerModal';
 import { DosGamesPlayer } from './DosGamesPlayer';
+import { RetroGamesPlayer } from './RetroGamesPlayer';
+import { detectRetroPlayableInfo } from '../services/retroPlayerService';
 import { generateGithubGamePayload } from '../services/sourceScannerService';
 import { TorrentHealthBadge } from './TorrentHealthBadge';
 import { sanitizeMagnetLink } from '../utils/magnetUtils';
@@ -125,6 +127,7 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
   const [isScannerOpen, setIsScannerOpen] = useState(false);
   const [copiedGithubPayload, setCopiedGithubPayload] = useState(false);
   const [isDosPlayerOpen, setIsDosPlayerOpen] = useState(false);
+  const [isRetroPlayerOpen, setIsRetroPlayerOpen] = useState(false);
   const [inlineBirthDate, setInlineBirthDate] = useState('');
   const [ageCheckError, setAgeCheckError] = useState('');
 
@@ -155,6 +158,7 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
 
   useEffect(() => {
     setIsDosPlayerOpen(false);
+    setIsRetroPlayerOpen(false);
     setAgeCheckError('');
   }, [game?.id]);
 
@@ -213,13 +217,13 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
     );
 
     const nintendoLinks = cleanDownloadLinks.filter(l => 
-      ['Switch', 'Nintendo Switch', 'Nintendo 3DS', 'NDS', 'SNES', 'N64', 'GBA', 'GameCube', 'Wii'].includes(l.platform || '') || 
+      ['Switch', 'Nintendo Switch', 'Nintendo 3DS', 'NDS', 'SNES', 'NES', 'N64', 'GBA', 'GB', 'GBC', 'GameCube', 'Wii'].includes(l.platform || '') || 
       ['nsp', 'xci', 'nsz', 'cia', 'wad', 'rvz'].includes((l.format || '').toLowerCase()) ||
-      (l.format === 'rom' && ['GBA', 'N64', 'SNES', 'NDS'].includes(l.platform || ''))
+      (l.format === 'rom' && ['GBA', 'GB', 'GBC', 'N64', 'SNES', 'NES', 'NDS'].includes(l.platform || ''))
     );
 
     const genericConsoleLinks = cleanDownloadLinks.filter(l =>
-      ['Dreamcast', 'Xbox', 'Console', 'Emulador'].includes(l.platform || '') ||
+      ['Dreamcast', 'Mega Drive', 'Master System', 'Game Gear', 'PC Engine', 'Xbox', 'Console', 'Emulador'].includes(l.platform || '') ||
       ['cdi', 'chd'].includes((l.format || '').toLowerCase())
     );
 
@@ -231,14 +235,14 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
 
     const hasNintendoGame =
       nintendoLinks.length > 0 ||
-      /(nintendo|switch|3ds|gamecube|wii|n64|gba|snes|nds)/i.test(gamePlatLower) ||
-      game.categories?.some(c => /(nintendo|switch|3ds|gamecube|wii|n64|gba|snes|nds)/i.test(c));
+      /(nintendo|switch|3ds|gamecube|wii|n64|gba|gbc|snes|nds|\bnes\b|\bgb\b)/i.test(gamePlatLower) ||
+      game.categories?.some(c => /(nintendo|switch|3ds|gamecube|wii|n64|gba|gbc|snes|nds|\bnes\b|\bgb\b)/i.test(c));
 
     const isAnyConsoleSource =
       ['NoPayStation', 'hShop', 'InternetArchive', 'CDRomance', 'RomsLab'].includes(game.sourceOrigin || '') ||
       game.categories?.some(c => c.toLowerCase() === 'console' || c.toLowerCase() === 'consoles') ||
       genericConsoleLinks.length > 0 ||
-      /(dreamcast|xbox|console)/i.test(gamePlatLower);
+      /(dreamcast|mega drive|megadrive|master system|game gear|pc engine|xbox|console)/i.test(gamePlatLower);
 
     if (pcLinks.length > 0 || game.hasPcTorrent) {
       result.push({ id: 'PC', label: 'PC Windows', count: pcLinks.length || 1, icon: Monitor, color: 'text-cyan-400' });
@@ -289,6 +293,19 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
     incrementDownload(game.id);
     setTimeout(() => {
       document.getElementById('dos-inline-player-container')?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center'
+      });
+    }, 80);
+  };
+
+  const retroPlayInfo = React.useMemo(() => detectRetroPlayableInfo(game), [game]);
+
+  const launchRetroPlayerInline = () => {
+    if (!retroPlayInfo) return;
+    setIsRetroPlayerOpen(true);
+    setTimeout(() => {
+      document.getElementById('retro-inline-player-container')?.scrollIntoView({
         behavior: 'smooth',
         block: 'center'
       });
@@ -833,6 +850,32 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
             >
               📌 Quero Jogar
             </button>
+            {retroPlayInfo && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('downloads');
+                  launchRetroPlayerInline();
+                }}
+                className="px-3 py-1 rounded-lg text-xs font-black bg-purple-600 hover:bg-purple-500 text-white shadow-md shadow-purple-600/30 flex items-center gap-1.5 transition-all cursor-pointer"
+              >
+                <Play className="w-3 h-3 fill-white" />
+                <span>Jogar Online Agora</span>
+              </button>
+            )}
+            {isDosRelease && dosSlug && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('downloads');
+                  launchDosPlayerInline();
+                }}
+                className="px-3 py-1 rounded-lg text-xs font-black bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-md shadow-amber-500/20 flex items-center gap-1.5 transition-all cursor-pointer"
+              >
+                <Play className="w-3 h-3 fill-slate-950" />
+                <span>Jogar MS-DOS Online</span>
+              </button>
+            )}
           </div>
 
           {/* Quick Repack & Live Ranking stats */}
@@ -1229,6 +1272,43 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
                         </span>
                       </div>
                     </div>
+                  </div>
+                )}
+
+                {/* INLINE RETRO CONSOLE EMULATOR PLAYER (SNES / GBA / N64 / NES / MEGA DRIVE / PS1) */}
+                {retroPlayInfo && isRetroPlayerOpen && (
+                  <div id="retro-inline-player-container" className="scroll-mt-24">
+                    <RetroGamesPlayer
+                      game={game}
+                      playInfo={retroPlayInfo}
+                      onClose={() => setIsRetroPlayerOpen(false)}
+                    />
+                  </div>
+                )}
+
+                {retroPlayInfo && !isRetroPlayerOpen && (
+                  <div className="p-4 rounded-2xl bg-slate-950 border border-purple-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-purple-600/20 border border-purple-500/40 flex items-center justify-center shrink-0">
+                        <Gamepad2 className="w-5 h-5 text-purple-300" />
+                      </div>
+                      <div>
+                        <h4 className="text-sm font-bold text-white">
+                          Jogar Online no Navegador ({retroPlayInfo.platformLabel})
+                        </h4>
+                        <p className="text-xs text-slate-400">
+                          Com Save State, Pausar, Controle USB e Ranking de Pontuação integrado ({retroPlayInfo.sizeLabel}).
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={launchRetroPlayerInline}
+                      className="px-4 py-2.5 rounded-xl text-xs font-black bg-purple-600 hover:bg-purple-500 text-white shadow-md shadow-purple-600/30 flex items-center justify-center gap-2 shrink-0 cursor-pointer transition-colors"
+                    >
+                      <Play className="w-4 h-4 fill-white" />
+                      <span>Jogar Online Agora</span>
+                    </button>
                   </div>
                 )}
 
@@ -1654,6 +1734,17 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({ game, onClose 
                           </div>
 
                           <div className="flex items-center gap-2 pt-2">
+                            {retroPlayInfo && link.url === retroPlayInfo.romUrl && (
+                              <button
+                                type="button"
+                                onClick={launchRetroPlayerInline}
+                                className="flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-xl font-black text-xs bg-purple-600 hover:bg-purple-500 text-white shadow-md shadow-purple-600/30 transition-all cursor-pointer"
+                              >
+                                <Play className="w-4 h-4 fill-white" />
+                                <span>{isRetroPlayerOpen ? 'Jogando Acima' : 'Jogar Online'}</span>
+                              </button>
+                            )}
+
                             <button
                               onClick={() => handleDownloadClick(link.url)}
                               className="flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-xl font-black text-xs bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 shadow-md shadow-emerald-500/30 transition-all transform hover:scale-[1.02] cursor-pointer"

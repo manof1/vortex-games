@@ -3629,11 +3629,18 @@ async function syncInternetArchiveConsoles({ existingIds, existingSlugs, initial
   let totalAvailable = 0;
 
   const collections = [
-    { key: 'ps1', identifier: 'Centuron-PSX', platform: 'PS1', format: 'iso', libretro: 'Sony_-_PlayStation', firmware: 'DuckStation / ePSXe / RetroArch' },
-    { key: 'ps2', identifier: 'playstation2_essentials', platform: 'PS2', format: 'iso', libretro: 'Sony_-_PlayStation_2', firmware: 'PCSX2 / AetherSX2 / OPL' },
-    { key: 'gc', identifier: 'zoocube', platform: 'GameCube', format: 'iso', libretro: 'Nintendo_-_GameCube', firmware: 'Dolphin Emulator / Nintendont' },
-    { key: 'dc', identifier: 'DreamcastSelfBoot', platform: 'Dreamcast', format: 'cdi', libretro: 'Sega_-_Dreamcast', firmware: 'Flycast / Redream (.CDI)' },
-    { key: 'wii', identifier: 'WiiWareDLCVirtualConsole', platform: 'Wii', format: 'wad', libretro: 'Nintendo_-_Wii', firmware: 'Dolphin Emulator / Wii Homebrew (.WAD)' }
+    { key: 'snes', identifier: 'ef_nintendo_snes_no-intro_2024-04-20', platform: 'SNES', format: 'rom', libretro: 'Nintendo_-_Super_Nintendo_Entertainment_System', firmware: 'EmulatorJS (Online) / Snes9x / RetroArch', year: 1993, isNoIntroRom: true },
+    { key: 'megadrive', identifier: 'ef_mega_genesis_no-intro_2024-04-21', platform: 'Mega Drive', format: 'rom', libretro: 'Sega_-_Mega_Drive_-_Genesis', firmware: 'EmulatorJS (Online) / Genesis Plus GX', year: 1992, isNoIntroRom: true },
+    { key: 'gba', identifier: 'ef_gba_no-intro_2024-02-21', platform: 'GBA', format: 'rom', libretro: 'Nintendo_-_Game_Boy_Advance', firmware: 'EmulatorJS (Online) / mGBA', year: 2002, isNoIntroRom: true },
+    { key: 'n64', identifier: 'ef_nintendo_64_no-intro_2024-02-10', platform: 'N64', format: 'rom', libretro: 'Nintendo_-_Nintendo_64', firmware: 'EmulatorJS (Online) / Mupen64Plus', year: 1998, isNoIntroRom: true },
+    { key: 'nes', identifier: 'ef_nintendo_entertainment_-system_-no-intro_2024-04-23', platform: 'NES', format: 'rom', libretro: 'Nintendo_-_Nintendo_Entertainment_System', firmware: 'EmulatorJS (Online) / FCEUX', year: 1989, isNoIntroRom: true },
+    { key: 'gb', identifier: 'ef_Nintendo_Gameboy_No-Intro_2024-04-23', platform: 'GB', format: 'rom', libretro: 'Nintendo_-_Game_Boy', firmware: 'EmulatorJS (Online) / Gambatte', year: 1991, isNoIntroRom: true },
+    { key: 'sms', identifier: 'ef_sms_No-Intro_2024-03-08', platform: 'Master System', format: 'rom', libretro: 'Sega_-_Master_System_-_Mark_III', firmware: 'EmulatorJS (Online) / Genesis Plus GX', year: 1989, isNoIntroRom: true },
+    { key: 'ps1', identifier: 'Centuron-PSX', platform: 'PS1', format: 'iso', libretro: 'Sony_-_PlayStation', firmware: 'DuckStation / ePSXe / RetroArch', year: 1998, isNoIntroRom: false },
+    { key: 'ps2', identifier: 'playstation2_essentials', platform: 'PS2', format: 'iso', libretro: 'Sony_-_PlayStation_2', firmware: 'PCSX2 / AetherSX2 / OPL', year: 2004, isNoIntroRom: false },
+    { key: 'gc', identifier: 'zoocube', platform: 'GameCube', format: 'iso', libretro: 'Nintendo_-_GameCube', firmware: 'Dolphin Emulator / Nintendont', year: 2003, isNoIntroRom: false },
+    { key: 'dc', identifier: 'DreamcastSelfBoot', platform: 'Dreamcast', format: 'cdi', libretro: 'Sega_-_Dreamcast', firmware: 'Flycast / Redream (.CDI)', year: 2000, isNoIntroRom: false },
+    { key: 'wii', identifier: 'WiiWareDLCVirtualConsole', platform: 'Wii', format: 'wad', libretro: 'Nintendo_-_Wii', firmware: 'Dolphin Emulator / Wii Homebrew (.WAD)', year: 2008, isNoIntroRom: false }
   ];
 
   try {
@@ -3642,18 +3649,35 @@ async function syncInternetArchiveConsoles({ existingIds, existingSlugs, initial
         try {
           const r = await fetch(`https://archive.org/metadata/${col.identifier}/files`, {
             headers: { 'User-Agent': BOT_UA },
-            signal: AbortSignal.timeout(12000)
+            signal: AbortSignal.timeout(16000)
           });
           if (!r.ok) return { col, files: [] };
           const json = await r.json();
+          const minSize = col.isNoIntroRom ? 8 * 1024 : 50 * 1024;
           const files = (Array.isArray(json?.result) ? json.result : [])
             .filter((f) => {
               const name = String(f?.name || '');
-              if (!/\.(?:7z|zip|rar|chd|iso|rvz|cdi|wad|cso|bin)$/i.test(name)) return false;
+              if (col.isNoIntroRom) {
+                if (!/\.zip$/i.test(name)) return false;
+                if (!/(?:\(USA|\(World|\(Brazil)/i.test(name)) return false;
+                if (/\((?:Beta|Proto|Sample|Demo|Pirate|Unl|Aftermarket|Program|BIOS|Test|Competition|Kiosk|Promo|Alt|Virtual Console|Switch Online|NP|Rev\s*\d|Ja|Disney Classic Games|Anniversary Collection|Legacy Collection|Advance Collection|Final Cut)\)/i.test(name)) return false;
+                if (/\[b\d*\]|\[BIOS\]/i.test(name)) return false;
+              } else {
+                if (!/\.(?:7z|zip|rar|chd|iso|rvz|cdi|wad|cso|bin)$/i.test(name)) return false;
+              }
               if (/_archive|bios|readme|extras|manual|cover/i.test(name)) return false;
-              if (Number(f?.size || 0) < 50 * 1024) return false;
+              if (Number(f?.size || 0) < minSize) return false;
               return true;
             });
+          if (col.isNoIntroRom) {
+            const iconicRx = /\b(Super Mario|Mario Kart|Donkey Kong|Zelda|Sonic|Streets of Rage|Street Fighter|Mortal Kombat|Chrono Trigger|Final Fantasy|Metroid|Castlevania|Mega Man|Pokemon|Pokémon|Kirby|Star Fox|F-Zero|GoldenEye|Banjo|EarthBound|Contra|Metal Slug|Aladdin|Top Gear|International Superstar Soccer|Punch-Out|Tetris|Shinobi|Phantasy Star|Golden Axe|Bomberman|Pac-Man|Double Dragon|Turtles|Yoshi)\b/i;
+            files.sort((a, b) => {
+              const aHot = iconicRx.test(String(a?.name || '')) ? 0 : 1;
+              const bHot = iconicRx.test(String(b?.name || '')) ? 0 : 1;
+              if (aHot !== bHot) return aHot - bHot;
+              return String(a?.name || '').localeCompare(String(b?.name || ''));
+            });
+          }
           return { col, files };
         } catch {
           return { col, files: [] };
@@ -3703,11 +3727,17 @@ async function syncInternetArchiveConsoles({ existingIds, existingSlugs, initial
             slug,
             cover_url: coverUrl,
             banner_url: coverUrl,
-            short_description: `${cleanTitle} para ${col.platform} preservado no Internet Archive com download direto sem anúncios (${sizeLabel}).`,
-            description: `${cleanTitle} — imagem preservada na coleção pública ${col.identifier} do Internet Archive para ${col.platform}, pronta para download direto sem encurtadores ou pop-ups.`,
+            short_description: col.isNoIntroRom
+              ? `${cleanTitle} para ${col.platform} — jogue direto online no navegador (Save/Pause/Ranking) ou baixe a ROM (${sizeLabel}).`
+              : `${cleanTitle} para ${col.platform} preservado no Internet Archive com download direto sem anúncios (${sizeLabel}).`,
+            description: col.isNoIntroRom
+              ? `${cleanTitle} (${col.platform}) preservado na coleção No-Intro ${col.identifier} do Internet Archive. Compatível com o Player Retrô Online (com Save State, Pause e Ranking Global) ou download direto.`
+              : `${cleanTitle} — imagem preservada na coleção pública ${col.identifier} do Internet Archive para ${col.platform}, pronta para download direto sem encurtadores ou pop-ups.`,
             genres: mapGenres(cleanTitle),
-            categories: ['Consoles', col.platform, 'Internet Archive', 'Retrô & Clássicos'],
-            release_year: 2003,
+            categories: col.isNoIntroRom
+              ? ['Consoles', col.platform, 'Internet Archive', 'Retrô & Clássicos', 'Jogar Online']
+              : ['Consoles', col.platform, 'Internet Archive', 'Retrô & Clássicos'],
+            release_year: col.year || 2003,
             release_date: col.platform,
             developer: `${col.platform} Preservation`,
             publisher: 'Internet Archive',
@@ -3716,7 +3746,7 @@ async function syncInternetArchiveConsoles({ existingIds, existingSlugs, initial
             repack_size: sizeLabel,
             original_size: sizeLabel,
             crack_status: 'DRM Free',
-            crack_group: 'Internet Archive / Redump',
+            crack_group: col.isNoIntroRom ? 'Internet Archive / No-Intro' : 'Internet Archive / Redump',
             firmware: col.firmware,
             source_origin: 'InternetArchive',
             has_pkg_format: false,
@@ -3729,7 +3759,7 @@ async function syncInternetArchiveConsoles({ existingIds, existingSlugs, initial
                 type: 'direct',
                 format: col.format,
                 platform: col.platform,
-                label: `Download Direto Internet Archive (${col.platform} • ${sizeLabel})`,
+                label: `Download Direto ROM/ISO (${col.platform} • ${sizeLabel})`,
                 url: dlUrl,
                 size: sizeLabel,
                 hostName: 'Archive.org (Sem Anúncios)',
@@ -3748,7 +3778,9 @@ async function syncInternetArchiveConsoles({ existingIds, existingSlugs, initial
             ],
             system_requirements: buildConsoleRequirements(col.platform, sizeLabel, col.firmware),
             screenshots: [coverUrl],
-            tags: ['Internet Archive', col.platform, col.format.toUpperCase(), 'Preservação'],
+            tags: col.isNoIntroRom
+              ? ['Internet Archive', col.platform, 'ROM', 'Jogar Online', 'No-Intro']
+              : ['Internet Archive', col.platform, col.format.toUpperCase(), 'Preservação'],
             rating: 0,
             total_votes: 0,
             downloads_count: 0,

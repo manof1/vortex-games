@@ -1,15 +1,39 @@
-import React, { useState } from 'react';
-import { SlidersHorizontal, ArrowUpDown, X, Globe, Layers, EyeOff, Eye, ChevronDown } from 'lucide-react';
+import React, { useState, useRef, useEffect } from 'react';
+import { SlidersHorizontal, ArrowUpDown, X, Globe, Layers, EyeOff, Eye, ChevronDown, Check, Trophy, Play } from 'lucide-react';
 import { useGame } from '../context/GameContext';
 import { useLanguage } from '../context/LanguageContext';
 
 export const FilterBar: React.FC = () => {
-  const { filters, setFilters, isAdultVerified, adultBlurEnabled, setAdultBlurEnabled } = useGame();
+  const { filters, setFilters, isAdultVerified, adultGateReason, adultBlurEnabled, setAdultBlurEnabled, setIsRetroRankingOpen, openAuthModal } = useGame();
   const { t, language, setLanguage, supportedLanguages } = useLanguage();
   const [openBrandMenu, setOpenBrandMenu] = useState<'playstation' | 'nintendo' | 'retro' | null>(null);
+  const platformRowRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!openBrandMenu) return;
+
+    const handleClickOutside = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      if (platformRowRef.current?.contains(target)) return;
+      setOpenBrandMenu(null);
+    };
+
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenBrandMenu(null);
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    window.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      window.removeEventListener('keydown', handleEscape);
+    };
+  }, [openBrandMenu]);
 
   const CATEGORIES = [
     { id: 'Todos', label: t('filter.allGames', 'Todos os Jogos') },
+    { id: 'JogarOnline', label: '🕹️ Jogar Online (No Navegador)' },
     { id: 'PortsNativos', label: '🕹️ Ports PC (Sem Emulador)' },
     { id: 'FitGirl', label: `🌸 ${t('filter.fitgirl', 'FitGirl Repacks')}` },
     { id: 'DODI', label: `⚡ ${t('filter.dodi', 'DODI Repacks')}` },
@@ -85,10 +109,12 @@ export const FilterBar: React.FC = () => {
     ],
     nintendo: [
       { id: 'all', label: 'Todos' },
+      { id: 'nes', label: 'NES (Nintendinho)' },
       { id: 'snes', label: 'SNES' },
       { id: 'n64', label: 'N64' },
       { id: 'gamecube', label: 'GameCube' },
       { id: 'wii', label: 'Wii' },
+      { id: 'gb', label: 'Game Boy / GBC' },
       { id: 'gba', label: 'GBA' },
       { id: 'nds', label: 'Nintendo DS' },
       { id: '3ds', label: '3DS' },
@@ -96,7 +122,10 @@ export const FilterBar: React.FC = () => {
     ],
     retro: [
       { id: 'all', label: 'Todos' },
+      { id: 'megadrive', label: 'Sega Mega Drive' },
+      { id: 'mastersystem', label: 'Master System / Game Gear' },
       { id: 'dreamcast', label: 'Sega Dreamcast' },
+      { id: 'pce', label: 'PC Engine' },
       { id: 'msdos', label: 'MS-DOS (Online)' },
       { id: 'emulador', label: 'Outros Clássicos / Emulador' },
     ],
@@ -121,8 +150,11 @@ export const FilterBar: React.FC = () => {
   return (
     <div className="w-full space-y-3 mb-6 bg-white dark:bg-slate-900/50 p-4 rounded-2xl border border-slate-200 dark:border-slate-800/80 shadow-sm transition-colors">
       
-      {/* 1. SELETOR DE PLATAFORMAS (PC VS CONSOLES COM SUBMENU EXPANSÍVEL) */}
-      <div className="flex items-center gap-1.5 overflow-x-auto py-1 scrollbar-none pb-2.5 border-b border-slate-200 dark:border-slate-800/80">
+      {/* 1. SELETOR DE PLATAFORMAS (PC VS CONSOLES COM DROPDOWN FLUTUANTE) */}
+      <div
+        ref={platformRowRef}
+        className="flex flex-wrap items-center gap-1.5 py-1 pb-2.5 border-b border-slate-200 dark:border-slate-800/80"
+      >
         <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mr-1 shrink-0">
           Plataforma:
         </span>
@@ -130,68 +162,190 @@ export const FilterBar: React.FC = () => {
           const isSelected = (filters.platform || 'all') === p.id;
           const isMenuOpen = p.hasMenu && openBrandMenu === p.id;
           const suffix = p.hasMenu ? getActiveConsoleSuffix(p.id as 'playstation' | 'nintendo' | 'retro') : '';
+
+          if (!p.hasMenu) {
+            return (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => {
+                  setOpenBrandMenu(null);
+                  setFilters(prev => ({ ...prev, platform: p.id, platformConsole: 'all' }));
+                }}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all duration-200 cursor-pointer flex items-center gap-1.5 ${
+                  isSelected
+                    ? 'bg-purple-600 text-white shadow-md shadow-purple-600/25 ring-1 ring-purple-400'
+                    : 'bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 hover:text-slate-950 dark:hover:text-white'
+                }`}
+              >
+                <span>{p.icon}</span>
+                <span>{p.label}</span>
+              </button>
+            );
+          }
+
+          const brandId = p.id as 'playstation' | 'nintendo' | 'retro';
           return (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => {
-                if (p.hasMenu) {
-                  const brandId = p.id as 'playstation' | 'nintendo' | 'retro';
+            <div key={p.id} className="relative">
+              <button
+                type="button"
+                aria-expanded={isMenuOpen}
+                aria-haspopup="listbox"
+                onClick={() => {
                   setOpenBrandMenu(prev => (prev === brandId ? null : brandId));
                   if ((filters.platform || 'all') !== brandId) {
                     setFilters(prev => ({ ...prev, platform: brandId, platformConsole: 'all' }));
                   }
-                } else {
-                  setOpenBrandMenu(null);
-                  setFilters(prev => ({ ...prev, platform: p.id, platformConsole: 'all' }));
-                }
-              }}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all duration-200 cursor-pointer flex items-center gap-1.5 ${
-                isSelected
-                  ? 'bg-purple-600 text-white shadow-md shadow-purple-600/25 ring-1 ring-purple-400'
-                  : 'bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 hover:text-slate-950 dark:hover:text-white'
-              }`}
-            >
-              <span>{p.icon}</span>
-              <span>{p.label}{suffix}</span>
-              {p.hasMenu && (
+                }}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all duration-200 cursor-pointer flex items-center gap-1.5 ${
+                  isSelected
+                    ? 'bg-purple-600 text-white shadow-md shadow-purple-600/25 ring-1 ring-purple-400'
+                    : 'bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 hover:text-slate-950 dark:hover:text-white'
+                }`}
+              >
+                <span>{p.icon}</span>
+                <span>{p.label}{suffix}</span>
                 <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${isMenuOpen ? 'rotate-180' : ''}`} />
+              </button>
+
+              {isMenuOpen && (
+                <div
+                  role="listbox"
+                  className="absolute left-0 top-full mt-1.5 z-50 w-56 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/90 shadow-xl shadow-slate-950/20 dark:shadow-black/60 py-1.5 overflow-hidden animate-fadeIn"
+                >
+                  <div className="px-3 py-1.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-purple-600 dark:text-purple-400">
+                      {brandId === 'playstation'
+                        ? 'Consoles PlayStation'
+                        : brandId === 'nintendo'
+                        ? 'Consoles Nintendo'
+                        : 'Sistemas Retrô'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setOpenBrandMenu(null)}
+                      className="p-0.5 rounded text-slate-400 hover:text-slate-700 dark:hover:text-white transition-colors cursor-pointer"
+                      title="Fechar lista"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <div className="max-h-72 overflow-y-auto py-1">
+                    {BRAND_CONSOLES[brandId].map(item => {
+                      const isActiveConsole =
+                        (filters.platform || 'all') === brandId &&
+                        (filters.platformConsole || 'all') === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          role="option"
+                          aria-selected={isActiveConsole}
+                          onClick={() => {
+                            setFilters(prev => ({
+                              ...prev,
+                              platform: brandId,
+                              platformConsole: item.id
+                            }));
+                            setOpenBrandMenu(null);
+                          }}
+                          className={`w-full text-left px-3.5 py-2 text-xs font-semibold flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                            isActiveConsole
+                              ? 'bg-purple-600 text-white'
+                              : 'text-slate-700 dark:text-slate-200 hover:bg-purple-50 dark:hover:bg-slate-800/90'
+                          }`}
+                        >
+                          <span>{item.label}</span>
+                          {isActiveConsole && <Check className="w-3.5 h-3.5 shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               )}
-            </button>
+            </div>
           );
         })}
 
-        {/* Adult Content Quick Filter & Discreet Blur */}
-        <div className="flex items-center gap-1.5 ml-auto shrink-0">
+        {/* Online Play, Retro Ranking & Adult Content Quick Filters */}
+        <div className="flex items-center gap-1.5 ml-auto shrink-0 flex-wrap">
           <button
             type="button"
-            onClick={() => setFilters(prev => ({ ...prev, hideAdult: !prev.hideAdult }))}
+            onClick={() =>
+              setFilters(prev => ({
+                ...prev,
+                category: prev.category === 'JogarOnline' ? 'Todos' : 'JogarOnline',
+                platform: prev.category === 'JogarOnline' ? prev.platform : 'all',
+                platformConsole: 'all'
+              }))
+            }
             className={`px-2.5 py-1 rounded-xl text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1 border whitespace-nowrap ${
-              filters.hideAdult
-                ? 'bg-rose-600 text-white border-rose-400 shadow-sm'
-                : 'bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:text-rose-500'
+              filters.category === 'JogarOnline'
+                ? 'bg-purple-600 text-white border-purple-400 shadow-sm'
+                : 'bg-purple-500/15 text-purple-600 dark:text-purple-300 border-purple-500/35 hover:bg-purple-500/25'
             }`}
-            title="Ocultar completamente jogos marcados como Adulto +18 da listagem"
+            title="Mostrar apenas jogos que podem ser jogados online direto no navegador"
           >
-            <EyeOff className="w-3 h-3" />
-            <span>{filters.hideAdult ? 'Ocultando +18' : 'Ocultar +18'}</span>
+            <Play className={`w-3 h-3 ${filters.category === 'JogarOnline' ? 'fill-white' : 'fill-current'}`} />
+            <span>Jogar Online</span>
           </button>
 
-          {isAdultVerified && (
-            <button
-              type="button"
-              onClick={() => setAdultBlurEnabled(!adultBlurEnabled)}
-              className={`px-2.5 py-1 rounded-xl text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1 border whitespace-nowrap ${
-                adultBlurEnabled
-                  ? 'bg-fuchsia-600 text-white border-fuchsia-400 shadow-sm'
-                  : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
-              }`}
-              title="Alternar desfoque discreto nas capas +18 mesmo estando verificado"
-            >
-              {adultBlurEnabled ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
-              <span>{adultBlurEnabled ? 'Blur +18 Ativo' : '+18 Desbloqueado'}</span>
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => setIsRetroRankingOpen(true)}
+            className="px-2.5 py-1 rounded-xl text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1 border whitespace-nowrap bg-amber-500/10 text-amber-600 dark:text-amber-300 border-amber-500/30 hover:bg-amber-500/20"
+            title="Ver Ranking de quem já jogou online e recordes"
+          >
+            <Trophy className="w-3 h-3" />
+            <span>Ranking Retrô</span>
+          </button>
+
+          {(() => {
+            const isAdultShowing = isAdultVerified && !filters.hideAdult && !adultBlurEnabled;
+            const handleAdultToggle = () => {
+              if (!isAdultVerified) {
+                setFilters(prev => ({ ...prev, hideAdult: true }));
+                setAdultBlurEnabled(true);
+                if (adultGateReason === 'not_logged_in') {
+                  openAuthModal('register', '🔞 Conteúdo +18: cadastre-se ou faça login informando sua data de nascimento (maior de 18 anos) para liberar.');
+                } else if (adultGateReason === 'missing_birthdate') {
+                  openAuthModal('login', '🔞 Informe sua data de nascimento no perfil para confirmar que é maior de 18 anos.');
+                } else {
+                  openAuthModal('login', '🔞 Conteúdo +18 bloqueado: permitido apenas para usuários verificados maiores de 18 anos.');
+                }
+                return;
+              }
+              if (isAdultShowing) {
+                setFilters(prev => ({ ...prev, hideAdult: true }));
+                setAdultBlurEnabled(true);
+              } else {
+                setFilters(prev => ({ ...prev, hideAdult: false }));
+                setAdultBlurEnabled(false);
+              }
+            };
+
+            return (
+              <button
+                type="button"
+                onClick={handleAdultToggle}
+                className={`px-2.5 py-1 rounded-xl text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1 border whitespace-nowrap shadow-sm ${
+                  isAdultShowing
+                    ? 'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-400'
+                    : 'bg-rose-600 hover:bg-rose-500 text-white border-rose-400'
+                }`}
+                title={
+                  isAdultShowing
+                    ? 'Conteúdo +18 liberado para maior de 18 anos. Clique para bloquear e ocultar'
+                    : isAdultVerified
+                    ? 'Conteúdo +18 bloqueado/oculto. Clique para exibir (18+)'
+                    : 'Conteúdo +18 bloqueado. Clique para verificar maioridade (18+)'
+                }
+              >
+                {isAdultShowing ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
+                <span>{isAdultShowing ? '+18 Desbloqueado' : 'Ocultar +18'}</span>
+              </button>
+            );
+          })()}
 
           {hasActiveFilters && (
             <button
@@ -204,52 +358,6 @@ export const FilterBar: React.FC = () => {
           )}
         </div>
       </div>
-
-      {/* SUBMENU EXPANSÍVEL DE CONSOLES DA MARCA SELECIONADA */}
-      {openBrandMenu && (
-        <div className="flex flex-wrap items-center gap-1.5 px-3 py-2.5 rounded-xl bg-slate-100/90 dark:bg-slate-950/70 border border-purple-500/30 shadow-inner animate-fadeIn">
-          <span className="text-[10px] font-black uppercase tracking-wider text-purple-600 dark:text-purple-400 mr-1 shrink-0">
-            {openBrandMenu === 'playstation'
-              ? 'Consoles PlayStation:'
-              : openBrandMenu === 'nintendo'
-              ? 'Consoles Nintendo:'
-              : 'Outros Sistemas Retrô:'}
-          </span>
-          {BRAND_CONSOLES[openBrandMenu].map(item => {
-            const isActiveConsole =
-              (filters.platform || 'all') === openBrandMenu &&
-              (filters.platformConsole || 'all') === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  setFilters(prev => ({
-                    ...prev,
-                    platform: openBrandMenu,
-                    platformConsole: item.id
-                  }));
-                }}
-                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-                  isActiveConsole
-                    ? 'bg-purple-600 text-white shadow-sm shadow-purple-600/30 ring-1 ring-purple-400'
-                    : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-purple-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800'
-                }`}
-              >
-                {item.label}
-              </button>
-            );
-          })}
-          <button
-            type="button"
-            onClick={() => setOpenBrandMenu(null)}
-            className="ml-auto p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white transition-colors cursor-pointer"
-            title="Fechar lista de consoles"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
 
       {/* Dropdown controls for categories, sorting, filters & language (single row on desktop) */}
       <div className="flex flex-wrap xl:flex-nowrap items-center gap-2 pt-0.5 text-xs overflow-x-auto scrollbar-none">

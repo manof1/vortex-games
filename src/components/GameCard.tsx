@@ -24,6 +24,7 @@ import {
 } from '../utils/ratingUtils';
 import { getGameCover, handleImageError } from '../utils/imageUtils';
 import { isAdultGame } from '../utils/adultUtils';
+import { detectRetroPlayableInfo } from '../services/retroPlayerService';
 
 interface GameCardProps {
   game: Game;
@@ -83,7 +84,7 @@ export const GameCard: React.FC<GameCardProps> = ({ game, rank }) => {
   };
 
   const consoleOriginList = ['NoPayStation', 'hShop', 'InternetArchive', 'CDRomance', 'RomsLab'];
-  const consolePlatformRegex = /(ps1|ps2|ps3|ps4|ps5|psp|vita|playstation|switch|3ds|gamecube|wii|dreamcast|n64|gba|snes|nds|xbox)/i;
+  const consolePlatformRegex = /(ps1|ps2|ps3|ps4|ps5|psp|vita|playstation|switch|3ds|gamecube|wii|dreamcast|mega drive|megadrive|master system|game gear|pc engine|n64|gba|gbc|gb|snes|nes|nds|xbox)/i;
   const isConsoleTitle =
     consoleOriginList.includes(game.sourceOrigin || '') ||
     Boolean(game.hasPkgFormat) ||
@@ -93,6 +94,7 @@ export const GameCard: React.FC<GameCardProps> = ({ game, rank }) => {
     (game.platform && game.platform.toLowerCase() !== 'pc' && game.platform.toLowerCase() !== 'windows')
       ? game.platform
       : (game.categories.find(c => consolePlatformRegex.test(c)) || 'Console');
+  const retroOnlineInfo = React.useMemo(() => detectRetroPlayableInfo(game), [game]);
 
   return (
     <div
@@ -211,6 +213,17 @@ export const GameCard: React.FC<GameCardProps> = ({ game, rank }) => {
               >
                 <span>👾</span>
                 <span>Online</span>
+              </span>
+            )}
+
+            {/* Retro Online Playable Badge */}
+            {retroOnlineInfo && (
+              <span
+                className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-purple-600 text-white border border-purple-400 font-extrabold flex items-center gap-0.5 shadow-sm"
+                title={`Jogar Online no Navegador (${retroOnlineInfo.platformLabel}) com Save e Ranking`}
+              >
+                <span>🕹️</span>
+                <span>Jogar Online</span>
               </span>
             )}
 

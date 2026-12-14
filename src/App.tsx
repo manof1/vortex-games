@@ -18,11 +18,13 @@ import { Footer } from './components/Footer';
 import { CanIRunItModal } from './components/CanIRunItModal';
 import { GamerUtilitiesModal } from './components/GamerUtilitiesModal';
 import { ThematicListsBar } from './components/ThematicListsBar';
+import { RetroRankingModal } from './components/RetroRankingModal';
 import { THEMATIC_LISTS, findThematicListBySlug } from './data/thematicLists';
 import { SearchX, Sparkles, Flame, Trophy, X, Star, Medal, Users, Eye, Download } from 'lucide-react';
 import { TOP_OPTIONS } from './components/Header';
 import { getCriticScores, getOverallRatingScore } from './utils/ratingUtils';
 import { isAdultGame } from './utils/adultUtils';
+import { detectRetroPlayableInfo } from './services/retroPlayerService';
 import { 
   parseCurrentRoute, 
   findGameBySlug, 
@@ -60,6 +62,8 @@ const MainContent: React.FC = () => {
     canIRunItGame,
     isUtilitiesOpen,
     setIsUtilitiesOpen,
+    isRetroRankingOpen,
+    setIsRetroRankingOpen,
     activeThematicListId,
     setActiveThematicListId
   } = useGame();
@@ -215,6 +219,14 @@ const MainContent: React.FC = () => {
           if (filters.category === 'RomsLab' && !game.repackInfo.repacker.toLowerCase().includes('romslab') && !game.id.startsWith('romslab-') && !game.categories.includes('RomsLab') && game.sourceOrigin !== 'RomsLab') return false;
           if (filters.category === 'Adulto18' && !isAdultGame(game)) return false;
           if (filters.category === 'DosGames' && !game.repackInfo.repacker.toLowerCase().includes('dos.games') && !game.id.startsWith('dos-') && !game.categories.includes('DosGames') && game.sourceOrigin !== 'DosGames' && (game.platform || '').toLowerCase() !== 'ms-dos') return false;
+          if (filters.category === 'JogarOnline') {
+            const isOnlineDos =
+              game.sourceOrigin === 'DosGames' ||
+              game.id.startsWith('dos-') ||
+              (game.platform || '').toLowerCase() === 'ms-dos';
+            const isOnlineRetro = Boolean(detectRetroPlayableInfo(game));
+            if (!isOnlineDos && !isOnlineRetro) return false;
+          }
           if (filters.category === 'Lançamentos' && !game.categories.includes('Lançamentos') && game.releaseYear < 2024 && !game.id.startsWith('fg-') && !game.id.startsWith('dodi-') && !game.id.startsWith('bg-') && !game.id.startsWith('4fnet-') && !game.id.startsWith('igg-') && !game.id.startsWith('igruha-') && !game.id.startsWith('repacklab-') && !game.id.startsWith('romslab-')) return false;
           if (filters.category === 'Mais Populares' && !game.isTrending && game.rating < 4.8) return false;
           if (filters.category === 'AAA' && !game.categories.includes('AAA')) return false;
@@ -241,7 +253,7 @@ const MainContent: React.FC = () => {
           const gamePlat = (game.platform || '').toLowerCase();
           const categories = (game.categories || []).map(c => c.toLowerCase());
           const isConsoleOrigin = ['NoPayStation', 'hShop', 'InternetArchive', 'CDRomance', 'RomsLab'].includes(game.sourceOrigin || '');
-          const consolePlatformTokens = ['ps1', 'ps2', 'ps3', 'ps4', 'ps5', 'psp', 'vita', 'playstation', 'switch', '3ds', 'gamecube', 'wii', 'dreamcast', 'n64', 'gba', 'snes', 'nds', 'xbox', 'console'];
+          const consolePlatformTokens = ['ps1', 'ps2', 'ps3', 'ps4', 'ps5', 'psp', 'vita', 'playstation', 'switch', '3ds', 'gamecube', 'wii', 'dreamcast', 'mega drive', 'megadrive', 'master system', 'game gear', 'pc engine', 'n64', 'gba', 'gbc', 'gb', 'snes', 'nes', 'nds', 'xbox', 'console'];
 
           const matchesPsConsole = (target: string) => {
             if (target === 'ps1') return gamePlat === 'ps1' || gamePlat === 'psx' || categories.includes('ps1') || links.some(l => l.platform === 'PS1');
@@ -261,12 +273,14 @@ const MainContent: React.FC = () => {
             if (target === 'n64') return gamePlat.includes('n64') || categories.includes('n64') || links.some(l => l.platform === 'N64');
             if (target === 'nds') return /\bnds\b/.test(gamePlat) || categories.includes('nds') || links.some(l => l.platform === 'NDS');
             if (target === 'gba') return gamePlat.includes('gba') || categories.includes('gba') || links.some(l => l.platform === 'GBA');
+            if (target === 'gb') return /\b(gb|gbc|game boy)\b/.test(gamePlat) && !gamePlat.includes('gba') && !gamePlat.includes('advance') || categories.some(c => c === 'gb' || c === 'gbc') || links.some(l => l.platform === 'GB' || l.platform === 'GBC');
             if (target === 'snes') return gamePlat.includes('snes') || categories.includes('snes') || links.some(l => l.platform === 'SNES');
+            if (target === 'nes') return /\bnes\b/.test(gamePlat) || categories.includes('nes') || links.some(l => l.platform === 'NES');
             return false;
           };
 
           const isAnyPs = Boolean(game.hasPkgFormat) || gamePlat.includes('ps') || gamePlat.includes('playstation') || gamePlat.includes('vita') || categories.some(c => c.includes('playstation') || /^ps[1-5p]/i.test(c) || c.includes('vita')) || links.some(l => ['PS1', 'PS2', 'PS3', 'PS4', 'PS5', 'PSP', 'PS Vita'].includes(l.platform || ''));
-          const isAnyNin = gamePlat.includes('nintendo') || gamePlat.includes('switch') || gamePlat.includes('3ds') || gamePlat.includes('gamecube') || /\bwii\b/.test(gamePlat) || gamePlat.includes('n64') || gamePlat.includes('gba') || gamePlat.includes('snes') || /\bnds\b/.test(gamePlat) || categories.some(c => c.includes('nintendo') || ['switch', '3ds', 'nintendo 3ds', 'gamecube', 'wii', 'n64', 'gba', 'snes', 'nds'].includes(c)) || links.some(l => ['Switch', 'Nintendo Switch', 'Nintendo 3DS', 'N64', 'GBA', 'SNES', 'NDS', 'GameCube', 'Wii'].includes(l.platform || ''));
+          const isAnyNin = gamePlat.includes('nintendo') || gamePlat.includes('switch') || gamePlat.includes('3ds') || gamePlat.includes('gamecube') || /\bwii\b/.test(gamePlat) || gamePlat.includes('n64') || gamePlat.includes('gba') || /\b(gb|gbc)\b/.test(gamePlat) || gamePlat.includes('snes') || /\b(nes|nds)\b/.test(gamePlat) || categories.some(c => c.includes('nintendo') || ['switch', '3ds', 'nintendo 3ds', 'gamecube', 'wii', 'n64', 'gba', 'gb', 'gbc', 'snes', 'nes', 'nds'].includes(c)) || links.some(l => ['Switch', 'Nintendo Switch', 'Nintendo 3DS', 'N64', 'GBA', 'GB', 'GBC', 'SNES', 'NES', 'NDS', 'GameCube', 'Wii'].includes(l.platform || ''));
 
           if (plat === 'pc') {
             const hasPc = game.hasPcTorrent || gamePlat.includes('pc') || gamePlat.includes('windows') || links.some(l => l.platform === 'PC' || l.type === 'magnet');
@@ -291,7 +305,13 @@ const MainContent: React.FC = () => {
             if (sub !== 'all' && !matchesNinConsole(sub)) return false;
           } else if (plat === 'retro') {
             if (isAnyPs || isAnyNin) return false;
-            if (sub === 'dreamcast') {
+            if (sub === 'megadrive') {
+              if (!gamePlat.includes('mega drive') && !gamePlat.includes('megadrive') && !categories.includes('mega drive') && !links.some(l => l.platform === 'Mega Drive')) return false;
+            } else if (sub === 'mastersystem') {
+              if (!gamePlat.includes('master system') && !gamePlat.includes('game gear') && !categories.some(c => c === 'master system' || c === 'game gear')) return false;
+            } else if (sub === 'pce') {
+              if (!gamePlat.includes('pc engine') && !categories.includes('pc engine')) return false;
+            } else if (sub === 'dreamcast') {
               if (!gamePlat.includes('dreamcast') && !categories.includes('dreamcast') && !links.some(l => l.platform === 'Dreamcast')) return false;
             } else if (sub === 'msdos') {
               if (!gamePlat.includes('dos') && game.sourceOrigin !== 'DosGames' && !links.some(l => l.platform === 'MS-DOS')) return false;
@@ -301,6 +321,10 @@ const MainContent: React.FC = () => {
               const isOtherRetro =
                 game.sourceOrigin === 'DosGames' ||
                 gamePlat.includes('dreamcast') ||
+                gamePlat.includes('mega drive') ||
+                gamePlat.includes('master system') ||
+                gamePlat.includes('game gear') ||
+                gamePlat.includes('pc engine') ||
                 gamePlat.includes('dos') ||
                 gamePlat.includes('emulador') ||
                 gamePlat.includes('xbox') ||
@@ -647,6 +671,12 @@ const MainContent: React.FC = () => {
           setIsCreatorAuthOpen(false);
           setIsPkgLabOpen(true);
         }}
+      />
+
+      {/* Ranking Retrô Online (Hall da Fama & Mais Jogados) */}
+      <RetroRankingModal
+        isOpen={isRetroRankingOpen}
+        onClose={() => setIsRetroRankingOpen(false)}
       />
     </div>
   );

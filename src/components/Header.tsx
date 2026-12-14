@@ -13,7 +13,8 @@ import {
   Trophy,
   ChevronDown,
   Cpu,
-  Wrench
+  Wrench,
+  Play
 } from 'lucide-react';
 import { useGame } from '../context/GameContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -81,6 +82,7 @@ export const Header: React.FC = () => {
     isUtilitiesOpen,
     setIsUtilitiesOpen,
     openUtilities,
+    setIsRetroRankingOpen,
     activeThematicListId,
     setActiveThematicListId
   } = useGame();
@@ -102,7 +104,8 @@ export const Header: React.FC = () => {
     setIsUtilitiesOpen(false);
     setIsGameRequestOpen(false);
     setIsTopMenuOpen(false);
-    setIsConsolesMenuOpen(false);
+    setIsCatalogMenuOpen(false);
+    setIsRetroPlayMenuOpen(false);
     setIsSearchFocused(false);
     setActiveThematicListId(null);
     setLocalSearch('');
@@ -143,10 +146,12 @@ export const Header: React.FC = () => {
   });
 
   const [isTopMenuOpen, setIsTopMenuOpen] = useState(false);
-  const [isConsolesMenuOpen, setIsConsolesMenuOpen] = useState(false);
+  const [isCatalogMenuOpen, setIsCatalogMenuOpen] = useState(false);
+  const [isRetroPlayMenuOpen, setIsRetroPlayMenuOpen] = useState(false);
   const searchContainerRef = useRef<HTMLDivElement>(null);
   const topDropdownRef = useRef<HTMLDivElement>(null);
-  const consolesDropdownRef = useRef<HTMLDivElement>(null);
+  const catalogDropdownRef = useRef<HTMLDivElement>(null);
+  const retroPlayDropdownRef = useRef<HTMLDivElement>(null);
 
   // Sync recent searches to localStorage
   useEffect(() => {
@@ -166,8 +171,11 @@ export const Header: React.FC = () => {
       if (topDropdownRef.current && !topDropdownRef.current.contains(e.target as Node)) {
         setIsTopMenuOpen(false);
       }
-      if (consolesDropdownRef.current && !consolesDropdownRef.current.contains(e.target as Node)) {
-        setIsConsolesMenuOpen(false);
+      if (catalogDropdownRef.current && !catalogDropdownRef.current.contains(e.target as Node)) {
+        setIsCatalogMenuOpen(false);
+      }
+      if (retroPlayDropdownRef.current && !retroPlayDropdownRef.current.contains(e.target as Node)) {
+        setIsRetroPlayMenuOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -451,39 +459,60 @@ export const Header: React.FC = () => {
                         </button>
                       );
                     })}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsTopMenuOpen(false);
+                        setIsRetroRankingOpen(true);
+                      }}
+                      className="w-full flex items-start gap-2.5 p-2 mt-1 border-t border-slate-100 dark:border-slate-800 rounded-xl text-left transition-all cursor-pointer hover:bg-purple-500/10"
+                    >
+                      <span className="text-lg shrink-0 w-7 h-7 rounded-lg bg-purple-500/15 flex items-center justify-center">
+                        🕹️
+                      </span>
+                      <div className="flex-1 min-w-0">
+                        <span className="text-xs font-black text-purple-600 dark:text-purple-400 block">
+                          Ranking Retrô Online (Hall da Fama)
+                        </span>
+                        <p className="text-[10px] text-slate-400 line-clamp-1 mt-0.5">
+                          Recordistas e jogos retrô mais jogados no navegador
+                        </p>
+                      </div>
+                    </button>
                   </div>
                 </div>
               )}
             </div>
 
-            {/* NOVO: MENU DROPDOWN DE CONSOLES (PLAYSTATION & NINTENDO & LAB) */}
-            <div className="relative" ref={consolesDropdownRef}>
+            {/* BOTÃO JOGAR ONLINE (PLAYER RETRÔ NATIVO + RANKING) */}
+            <div className="relative" ref={retroPlayDropdownRef}>
               <button
                 type="button"
                 onClick={() => {
-                  setIsConsolesMenuOpen(!isConsolesMenuOpen);
+                  setIsRetroPlayMenuOpen(prev => !prev);
                   setIsTopMenuOpen(false);
+                  setIsCatalogMenuOpen(false);
                 }}
-                className={`flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer border whitespace-nowrap shrink-0 ${
-                  filters.platform && filters.platform !== 'all'
-                    ? 'bg-purple-600 text-white border-purple-400 shadow-md shadow-purple-600/25 ring-1 ring-purple-300'
-                    : 'text-slate-700 dark:text-slate-200 hover:text-purple-600 dark:hover:text-purple-400 bg-slate-100 dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 border-slate-200 dark:border-slate-800'
+                className={`flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-black transition-all cursor-pointer border whitespace-nowrap shrink-0 shadow-sm ${
+                  filters.category === 'JogarOnline'
+                    ? 'bg-purple-600 text-white border-purple-400 shadow-purple-600/30 ring-2 ring-purple-400/50'
+                    : 'text-purple-600 dark:text-purple-300 bg-purple-500/15 hover:bg-purple-500/25 border-purple-500/35 hover:border-purple-400'
                 }`}
-                title="Consoles: PlayStation, Nintendo, PKGs, ISOs e Emuladores"
+                title="Player Retrô Online no Navegador (SNES, Mega Drive, N64, GBA, NES, MS-DOS) com Save State e Ranking"
               >
-                <Gamepad2 className="w-4 h-4 text-purple-400" />
-                <span>Consoles</span>
-                <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 ${isConsolesMenuOpen ? 'rotate-180' : ''}`} />
+                <Play className={`w-3.5 h-3.5 ${filters.category === 'JogarOnline' ? 'fill-white text-white' : 'fill-purple-400 text-purple-400'}`} />
+                <span>Jogar Online</span>
+                <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${isRetroPlayMenuOpen ? 'rotate-180' : ''}`} />
               </button>
 
-              {isConsolesMenuOpen && (
+              {isRetroPlayMenuOpen && (
                 <div className="absolute right-0 sm:left-0 sm:right-auto mt-2 w-72 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-2 z-50 animate-fadeIn">
                   <div className="px-3 py-2 border-b border-slate-100 dark:border-slate-800/80 mb-1">
                     <span className="text-[10px] font-black uppercase tracking-wider text-purple-500 block">
-                      Preservação de Consoles
+                      Player Retrô Online Nativo
                     </span>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                      Filtrar títulos por plataforma ou abrir ambiente do criador:
+                      Jogue direto no navegador com Save State, Pause e Ranking:
                     </p>
                   </div>
 
@@ -497,8 +526,127 @@ export const Header: React.FC = () => {
                         setIsCanIRunItOpen(false);
                         setIsUtilitiesOpen(false);
                         setIsGameRequestOpen(false);
-                        setIsConsolesMenuOpen(false);
-                        setFilters(prev => ({ ...prev, platform: 'playstation', search: '' }));
+                        setActiveThematicListId(null);
+                        setIsRetroPlayMenuOpen(false);
+                        setFilters(prev => ({
+                          ...prev,
+                          category: 'JogarOnline',
+                          platform: 'all',
+                          platformConsole: 'all',
+                          search: ''
+                        }));
+                        document.getElementById('catalogo-section')?.scrollIntoView({ behavior: 'smooth' });
+                      }}
+                      className="w-full flex items-center gap-2.5 p-2 rounded-xl text-left hover:bg-purple-500/10 transition-all text-slate-800 dark:text-slate-200 text-xs font-bold cursor-pointer"
+                    >
+                      <span className="w-7 h-7 rounded-lg bg-purple-500/20 text-purple-400 flex items-center justify-center text-sm shrink-0">
+                        🕹️
+                      </span>
+                      <div className="flex-1 min-w-0">
+                        <span className="font-black text-slate-900 dark:text-white block">Ver Jogos Retrô Online</span>
+                        <p className="text-[10px] text-slate-400 truncate">SNES, N64, GBA, Mega Drive, NES, GB, DOS</p>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsRetroPlayMenuOpen(false);
+                        setIsRetroRankingOpen(true);
+                      }}
+                      className="w-full flex items-center gap-2.5 p-2 rounded-xl text-left hover:bg-amber-500/10 transition-all text-slate-800 dark:text-slate-200 text-xs font-bold cursor-pointer"
+                    >
+                      <span className="w-7 h-7 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center text-sm shrink-0">
+                        🏆
+                      </span>
+                      <div className="flex-1 min-w-0">
+                        <span className="font-black text-slate-900 dark:text-white block">Ranking & Hall da Fama</span>
+                        <p className="text-[10px] text-slate-400 truncate">Pontuações e clássicos mais jogados</p>
+                      </div>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* BOTÃO CATÁLOGO COM MENU DROPDOWN (TODOS + PLAYSTATION, NINTENDO, RETRÔ & CLÁSSICOS) */}
+            <div className="relative" ref={catalogDropdownRef}>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsCatalogMenuOpen(prev => !prev);
+                  setIsTopMenuOpen(false);
+                  setIsRetroPlayMenuOpen(false);
+                }}
+                className={`flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer border whitespace-nowrap shrink-0 ${
+                  filters.platform && filters.platform !== 'all'
+                    ? 'bg-cyan-500 text-slate-950 border-cyan-400 shadow-md shadow-cyan-500/25 ring-1 ring-cyan-300'
+                    : 'text-slate-700 dark:text-slate-200 hover:text-cyan-600 dark:hover:text-cyan-400 bg-slate-100 dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 border-slate-200 dark:border-slate-800'
+                }`}
+                title="Acessar o Catálogo Completo ou filtrar por PlayStation, Nintendo e Retrô"
+              >
+                <Layers className={`w-4 h-4 ${filters.platform && filters.platform !== 'all' ? 'text-slate-950' : 'text-cyan-500'}`} />
+                <span>{t('header.catalog', 'Catálogo')}</span>
+                <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${isCatalogMenuOpen ? 'rotate-180' : ''}`} />
+              </button>
+
+              {isCatalogMenuOpen && (
+                <div className="absolute right-0 sm:left-0 sm:right-auto mt-2 w-72 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-2 z-50 animate-fadeIn">
+                  <div className="px-3 py-2 border-b border-slate-100 dark:border-slate-800/80 mb-1">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-cyan-500 block">
+                      Catálogo & Plataformas
+                    </span>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      Escolha ver todo o acervo ou filtrar por plataforma:
+                    </p>
+                  </div>
+
+                  <div className="space-y-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveGame(null);
+                        setIsLibraryOpen(false);
+                        setIsUserMenuOpen(false);
+                        setIsCanIRunItOpen(false);
+                        setIsUtilitiesOpen(false);
+                        setIsGameRequestOpen(false);
+                        setActiveThematicListId(null);
+                        setIsCatalogMenuOpen(false);
+                        setFilters(prev => ({
+                          ...prev,
+                          search: '',
+                          category: 'Todos',
+                          genre: 'Todos',
+                          yearRange: 'all',
+                          platform: 'all',
+                          platformConsole: 'all'
+                        }));
+                        document.getElementById('catalogo-section')?.scrollIntoView({ behavior: 'smooth' });
+                      }}
+                      className="w-full flex items-center gap-2.5 p-2 rounded-xl text-left hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-all text-slate-800 dark:text-slate-200 text-xs font-bold cursor-pointer"
+                    >
+                      <span className="w-7 h-7 rounded-lg bg-cyan-500/15 text-cyan-400 flex items-center justify-center text-xs font-black shrink-0">
+                        🌐
+                      </span>
+                      <div className="flex-1 min-w-0">
+                        <span className="font-black text-slate-900 dark:text-white block">Todos os Jogos</span>
+                        <p className="text-[10px] text-slate-400 truncate">Catálogo completo (PC, Consoles e Retrô)</p>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveGame(null);
+                        setIsLibraryOpen(false);
+                        setIsUserMenuOpen(false);
+                        setIsCanIRunItOpen(false);
+                        setIsUtilitiesOpen(false);
+                        setIsGameRequestOpen(false);
+                        setActiveThematicListId(null);
+                        setIsCatalogMenuOpen(false);
+                        setFilters(prev => ({ ...prev, category: 'Todos', platform: 'playstation', platformConsole: 'all', search: '' }));
                         document.getElementById('catalogo-section')?.scrollIntoView({ behavior: 'smooth' });
                       }}
                       className="w-full flex items-center gap-2.5 p-2 rounded-xl text-left hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-all text-slate-800 dark:text-slate-200 text-xs font-bold cursor-pointer"
@@ -524,8 +672,9 @@ export const Header: React.FC = () => {
                         setIsCanIRunItOpen(false);
                         setIsUtilitiesOpen(false);
                         setIsGameRequestOpen(false);
-                        setIsConsolesMenuOpen(false);
-                        setFilters(prev => ({ ...prev, platform: 'nintendo', search: '' }));
+                        setActiveThematicListId(null);
+                        setIsCatalogMenuOpen(false);
+                        setFilters(prev => ({ ...prev, category: 'Todos', platform: 'nintendo', platformConsole: 'all', search: '' }));
                         document.getElementById('catalogo-section')?.scrollIntoView({ behavior: 'smooth' });
                       }}
                       className="w-full flex items-center gap-2.5 p-2 rounded-xl text-left hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-all text-slate-800 dark:text-slate-200 text-xs font-bold cursor-pointer"
@@ -536,9 +685,9 @@ export const Header: React.FC = () => {
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between">
                           <span className="font-black text-slate-900 dark:text-white">Nintendo</span>
-                          <span className="text-[9px] px-1.5 py-0.2 rounded bg-red-500/20 text-red-400 font-mono">Switch/N64/GBA</span>
+                          <span className="text-[9px] px-1.5 py-0.2 rounded bg-red-500/20 text-red-400 font-mono">Switch/N64/SNES</span>
                         </div>
-                        <p className="text-[10px] text-slate-400 truncate">Arquivos NSP, XCI e ROMs para emulador</p>
+                        <p className="text-[10px] text-slate-400 truncate">Arquivos NSP, XCI e ROMs para jogar</p>
                       </div>
                     </button>
 
@@ -551,8 +700,9 @@ export const Header: React.FC = () => {
                         setIsCanIRunItOpen(false);
                         setIsUtilitiesOpen(false);
                         setIsGameRequestOpen(false);
-                        setIsConsolesMenuOpen(false);
-                        setFilters(prev => ({ ...prev, platform: 'retro', search: '' }));
+                        setActiveThematicListId(null);
+                        setIsCatalogMenuOpen(false);
+                        setFilters(prev => ({ ...prev, category: 'Todos', platform: 'retro', platformConsole: 'all', search: '' }));
                         document.getElementById('catalogo-section')?.scrollIntoView({ behavior: 'smooth' });
                       }}
                       className="w-full flex items-center gap-2.5 p-2 rounded-xl text-left hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-all text-slate-800 dark:text-slate-200 text-xs font-bold cursor-pointer"
@@ -563,9 +713,9 @@ export const Header: React.FC = () => {
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between">
                           <span className="font-black text-slate-900 dark:text-white">Retrô & Clássicos</span>
-                          <span className="text-[9px] px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-400 font-mono">RomsPure</span>
+                          <span className="text-[9px] px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-400 font-mono">Mega/DOS/DC</span>
                         </div>
-                        <p className="text-[10px] text-slate-400 truncate">DuckStation, PCSX2 e mGBA prontos</p>
+                        <p className="text-[10px] text-slate-400 truncate">Mega Drive, Master System, Dreamcast & DOS</p>
                       </div>
                     </button>
 
@@ -574,7 +724,7 @@ export const Header: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => {
-                            setIsConsolesMenuOpen(false);
+                            setIsCatalogMenuOpen(false);
                             openCreatorLab();
                           }}
                           className="w-full flex items-center gap-2 p-2 rounded-xl text-left bg-purple-500/10 hover:bg-purple-500/20 text-purple-400 text-xs font-bold transition-all cursor-pointer border border-purple-500/30"
@@ -591,34 +741,6 @@ export const Header: React.FC = () => {
                 </div>
               )}
             </div>
-
-            {/* BOTÃO CATÁLOGO (MANTIDO E RESTAURADO) */}
-            <button
-              onClick={() => {
-                setActiveGame(null);
-                setIsLibraryOpen(false);
-                setIsUserMenuOpen(false);
-                setIsCanIRunItOpen(false);
-                setIsUtilitiesOpen(false);
-                setIsGameRequestOpen(false);
-                setFilters(prev => ({ 
-                  ...prev, 
-                  search: '', 
-                  category: 'Todos',
-                  genre: 'Todos',
-                  yearRange: 'all'
-                }));
-                const el = document.getElementById('catalogo-section');
-                if (el) {
-                  el.scrollIntoView({ behavior: 'smooth' });
-                }
-              }}
-              className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-200 hover:text-cyan-600 dark:hover:text-cyan-400 bg-slate-100 dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 transition-all cursor-pointer whitespace-nowrap shrink-0"
-              title="Acessar todo o Catálogo Completo de Jogos"
-            >
-              <Layers className="w-4 h-4 text-cyan-500" />
-              <span>{t('header.catalog', 'Catálogo')}</span>
-            </button>
 
             {/* BOTÃO MEU PC RODA? (CAN YOU RUN IT) */}
             <button
