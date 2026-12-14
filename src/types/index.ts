@@ -237,7 +237,8 @@ export interface FilterState {
   onlyPtBr?: boolean; // Exibir apenas jogos dublados ou legendados em PT-BR
   formatFilter?: 'all' | 'torrent' | 'pkg' | 'iso_rom' | 'dos'; // Filtrar por formato específico (Torrent PC vs PKG Console vs ISO/ROM vs MS-DOS)
   yearRange?: 'all' | '2024-2026' | '2020-2023' | '2015-2019' | 'retro'; // Filtro por Faixa de Ano
-  platform?: 'all' | 'pc' | 'playstation' | 'nintendo' | 'retro'; // Filtro por Plataforma / Console
+  platform?: 'all' | 'pc' | 'consoles' | 'playstation' | 'nintendo' | 'retro'; // Filtro por Plataforma / Console
+  platformConsole?: string; // Console específico dentro da marca (ps1, ps2, gamecube, dreamcast, etc.)
   minRating?: number; // Filtro de nota mínima (ex: 4.5+)
   hideAdult?: boolean; // Ocultar totalmente títulos +18 da listagem
 }
