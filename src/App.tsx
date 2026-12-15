@@ -19,6 +19,7 @@ import { CanIRunItModal } from './components/CanIRunItModal';
 import { GamerUtilitiesModal } from './components/GamerUtilitiesModal';
 import { ThematicListsBar } from './components/ThematicListsBar';
 import { RetroRankingModal } from './components/RetroRankingModal';
+import { ReleaseCalendarSection } from './components/ReleaseCalendarSection';
 import { THEMATIC_LISTS, findThematicListBySlug } from './data/thematicLists';
 import { SearchX, Sparkles, Flame, Trophy, X, Star, Medal, Users, Eye, Download } from 'lucide-react';
 import { TOP_OPTIONS } from './components/Header';
@@ -520,6 +521,9 @@ const MainContent: React.FC = () => {
           <div className="w-full max-w-[1720px] mx-auto px-3 sm:px-5 lg:px-6 xl:px-[174px] pt-6">
             {/* Hero Spotlight (Shown on Homepage & Lançamentos) */}
             {showHero && <HeroBanner />}
+
+            {/* Calendário de Lançamentos Automático (Centro) */}
+            {showHero && <ReleaseCalendarSection />}
 
             {/* Anchor for smooth scrolling */}
             <div id="catalogo-section" className="scroll-mt-24" />

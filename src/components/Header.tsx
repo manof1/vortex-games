@@ -719,6 +719,33 @@ export const Header: React.FC = () => {
                       </div>
                     </button>
 
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveGame(null);
+                        setIsLibraryOpen(false);
+                        setIsUserMenuOpen(false);
+                        setIsCanIRunItOpen(false);
+                        setIsUtilitiesOpen(false);
+                        setIsGameRequestOpen(false);
+                        setActiveThematicListId(null);
+                        setIsCatalogMenuOpen(false);
+                        setFilters(prev => ({ ...prev, category: 'Todos', search: '' }));
+                        setTimeout(() => {
+                          document.getElementById('calendario-lancamentos')?.scrollIntoView({ behavior: 'smooth' });
+                        }, 60);
+                      }}
+                      className="w-full flex items-center gap-2.5 p-2 rounded-xl text-left hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-all text-slate-800 dark:text-slate-200 text-xs font-bold cursor-pointer border-t border-slate-100 dark:border-slate-800 pt-2.5 mt-1"
+                    >
+                      <span className="w-7 h-7 rounded-lg bg-cyan-500/15 text-cyan-400 flex items-center justify-center text-xs font-black shrink-0">
+                        📅
+                      </span>
+                      <div className="flex-1 min-w-0">
+                        <span className="font-black text-slate-900 dark:text-white block">Calendário de Lançamentos</span>
+                        <p className="text-[10px] text-slate-400 truncate">Próximos jogos de PC e Consoles (automático)</p>
+                      </div>
+                    </button>
+
                     {isCreator && (
                       <div className="pt-1 mt-1 border-t border-slate-100 dark:border-slate-800">
                         <button

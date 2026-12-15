@@ -58,6 +58,7 @@ msdos_files = [
     'api/repacklab.ts',
     'api/cron-sync.ts',
     'api/games.ts',
+    'api/upcoming-releases.ts',
     'api/sitemap.ts',
     'scripts/sync-daily-backfill.js',
     'scripts/sync-dos-games.js',
@@ -112,6 +113,7 @@ msdos_files = [
     'src/components/UserMenuModal.tsx',
     'src/components/ConsoleAutomationHubTab.tsx',
     'src/components/SourceScannerModal.tsx',
+    'src/components/ReleaseCalendarSection.tsx',
     'src/App.tsx',
 ]
 
