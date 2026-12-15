@@ -351,6 +351,44 @@ function devApiPlugin() {
             return;
           }
         }
+        if (url.pathname === '/api/upcoming-releases') {
+          try {
+            const upcomingHandler = (await import('./api/upcoming-releases.ts')).default;
+            const query = Object.fromEntries(url.searchParams.entries());
+            const vercelReq = {
+              method: req.method,
+              query,
+              headers: req.headers
+            };
+            const vercelRes = {
+              status(code: number) {
+                res.statusCode = code;
+                return this;
+              },
+              setHeader(name: string, value: string) {
+                res.setHeader(name, value);
+                return this;
+              },
+              json(data: any) {
+                if (!res.getHeader('Content-Type')) {
+                  res.setHeader('Content-Type', 'application/json');
+                }
+                res.end(JSON.stringify(data));
+              },
+              end(chunk?: any) {
+                res.end(chunk);
+              }
+            };
+            await upcomingHandler(vercelReq, vercelRes);
+            return;
+          } catch (err: any) {
+            console.error('Error in dev /api/upcoming-releases middleware:', err);
+            res.statusCode = 500;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ error: err.message }));
+            return;
+          }
+        }
         next();
       });
     }
