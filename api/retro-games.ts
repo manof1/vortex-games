@@ -380,7 +380,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         .eq('author_role', 'retro_score')
         .order('likes', { ascending: false })
         .order('created_at', { ascending: false })
-        .limit(gameId ? 50 : 250);
+        .limit(gameId ? 100 : 400);
 
       if (gameId) {
         scoreQuery = scoreQuery.eq('game_id', gameId);
@@ -396,7 +396,49 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           .limit(30)
       ]);
 
-      const parsedEntries = (scoresRes.data || []).map(parseScorePayload);
+      const rawParsedEntries = (scoresRes.data || []).map(parseScorePayload);
+
+      // Deduplicate by (gameId, playerName) keeping best score / most complete session record
+      const dedupedByGamePlayer = new Map<string, ReturnType<typeof parseScorePayload>>();
+      for (const entry of rawParsedEntries) {
+        const dedupeKey = `${entry.gameId}::${entry.playerName.toLowerCase()}`;
+        const existing = dedupedByGamePlayer.get(dedupeKey);
+        if (!existing) {
+          dedupedByGamePlayer.set(dedupeKey, entry);
+          continue;
+        }
+        const isBetter =
+          entry.score > existing.score ||
+          (entry.score === existing.score && entry.durationSeconds > existing.durationSeconds) ||
+          (entry.score === existing.score && entry.durationSeconds === existing.durationSeconds && entry.sessionsCount > existing.sessionsCount) ||
+          (entry.score === existing.score && entry.durationSeconds === existing.durationSeconds && entry.sessionsCount === existing.sessionsCount && entry.createdAt > existing.createdAt);
+
+        const merged = isBetter
+          ? {
+              ...entry,
+              durationSeconds: Math.max(entry.durationSeconds, existing.durationSeconds),
+              sessionsCount: Math.max(entry.sessionsCount, existing.sessionsCount),
+              playerAvatar: entry.playerAvatar || existing.playerAvatar,
+              note: entry.note || existing.note
+            }
+          : {
+              ...existing,
+              durationSeconds: Math.max(entry.durationSeconds, existing.durationSeconds),
+              sessionsCount: Math.max(entry.sessionsCount, existing.sessionsCount),
+              playerAvatar: existing.playerAvatar || entry.playerAvatar,
+              note: existing.note || entry.note
+            };
+
+        dedupedByGamePlayer.set(dedupeKey, merged);
+      }
+
+      const parsedEntries = [...dedupedByGamePlayer.values()].sort(
+        (a, b) =>
+          (b.score - a.score) ||
+          (b.durationSeconds - a.durationSeconds) ||
+          (b.sessionsCount - a.sessionsCount) ||
+          (b.createdAt > a.createdAt ? 1 : -1)
+      );
 
       // Aggregate Hall of Fame per player
       const playerMap = new Map<string, {
@@ -518,41 +560,68 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           .eq('id', gameId);
       }
 
-      // Look for an existing score record for this player + game so we keep the cleanest best entry
+      // Look for existing score records for this player + game so we keep the cleanest best entry
       const { data: existingScoreRows } = await supabase
         .from('comments')
-        .select('id, content, likes, author_avatar')
+        .select('id, content, likes, author_avatar, created_at')
         .eq('game_id', gameId)
         .eq('author_role', 'retro_score')
         .eq('author_name', playerName)
-        .limit(1);
+        .order('likes', { ascending: false })
+        .order('created_at', { ascending: false })
+        .limit(20);
 
-      const existingRow = Array.isArray(existingScoreRows) && existingScoreRows.length > 0
-        ? existingScoreRows[0]
-        : null;
+      const rowsList = Array.isArray(existingScoreRows) ? existingScoreRows : [];
+      const existingRow = rowsList.length > 0 ? rowsList[0] : null;
+
+      let bestScore = score;
+      let totalDuration = durationSeconds;
+      let nextSessions = 1;
+      let resolvedPlatform = platform || 'Retrô';
+      let resolvedGameTitle = gameTitle;
+      let resolvedNote = note;
+      let resolvedAvatar = playerAvatar || null;
 
       if (existingRow) {
-        let prevMeta: any = {};
-        try {
-          prevMeta = JSON.parse(existingRow.content || '{}');
-        } catch {
-          prevMeta = {};
+        let prevMaxScore = 0;
+        let prevMaxDuration = 0;
+        let prevMaxSessions = 1;
+        let prevPlatform = '';
+        let prevGameTitle = '';
+        let prevNote = '';
+        let prevAvatar = '';
+
+        for (const r of rowsList) {
+          let meta: any = {};
+          try {
+            meta = JSON.parse(r.content || '{}');
+          } catch {
+            meta = {};
+          }
+          prevMaxScore = Math.max(prevMaxScore, Number(meta.score ?? r.likes ?? 0) || 0);
+          prevMaxDuration = Math.max(prevMaxDuration, Number(meta.durationSeconds || 0) || 0);
+          prevMaxSessions = Math.max(prevMaxSessions, Number(meta.sessionsCount || 1) || 1);
+          if (!prevPlatform && meta.platform) prevPlatform = String(meta.platform);
+          if (!prevGameTitle && meta.gameTitle) prevGameTitle = String(meta.gameTitle);
+          if (!prevNote && meta.note) prevNote = String(meta.note);
+          if (!prevAvatar && r.author_avatar) prevAvatar = String(r.author_avatar);
         }
 
-        const prevScore = Math.max(0, Number(prevMeta.score ?? existingRow.likes ?? 0) || 0);
-        const bestScore = Math.max(prevScore, score);
-        const prevDuration = Math.max(0, Number(prevMeta.durationSeconds || 0) || 0);
-        const totalDuration = prevDuration + durationSeconds;
-        const prevSessions = Math.max(1, Number(prevMeta.sessionsCount || 1) || 1);
-        const nextSessions = isNewSession ? prevSessions + 1 : prevSessions;
+        bestScore = Math.max(prevMaxScore, score);
+        totalDuration = prevMaxDuration + durationSeconds;
+        nextSessions = isNewSession ? prevMaxSessions + 1 : prevMaxSessions;
+        resolvedPlatform = platform || prevPlatform || 'Retrô';
+        resolvedGameTitle = gameTitle || prevGameTitle || '';
+        resolvedNote = note || prevNote || '';
+        resolvedAvatar = playerAvatar || prevAvatar || null;
 
         const nextPayload = JSON.stringify({
           score: bestScore,
           durationSeconds: totalDuration,
           sessionsCount: nextSessions,
-          platform: platform || prevMeta.platform || 'Retrô',
-          gameTitle: gameTitle || prevMeta.gameTitle || '',
-          note: note || prevMeta.note || ''
+          platform: resolvedPlatform,
+          gameTitle: resolvedGameTitle,
+          note: resolvedNote
         });
 
         const { data: updated, error: updateErr } = await supabase
@@ -560,29 +629,28 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           .update({
             likes: bestScore,
             content: nextPayload,
-            author_avatar: playerAvatar || existingRow.author_avatar || null
+            author_avatar: resolvedAvatar
           })
           .eq('id', existingRow.id)
           .select('*')
-          .single();
+          .maybeSingle();
 
-        if (updateErr) {
-          return res.status(500).json({ error: updateErr.message });
+        if (!updateErr && updated) {
+          return res.status(200).json({
+            success: true,
+            entry: parseScorePayload(updated)
+          });
         }
-
-        return res.status(200).json({
-          success: true,
-          entry: parseScorePayload(updated)
-        });
+        // If RLS blocks anonymous UPDATE (0 rows returned), fall through cleanly to INSERT
       }
 
       const contentPayload = JSON.stringify({
-        score,
-        durationSeconds,
-        sessionsCount: 1,
-        platform,
-        gameTitle,
-        note
+        score: bestScore,
+        durationSeconds: totalDuration,
+        sessionsCount: nextSessions,
+        platform: resolvedPlatform,
+        gameTitle: resolvedGameTitle,
+        note: resolvedNote
       });
 
       const { data: inserted, error: insertErr } = await supabase
@@ -590,24 +658,34 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         .insert({
           game_id: gameId,
           author_name: playerName,
-          author_avatar: playerAvatar || null,
+          author_avatar: resolvedAvatar,
           author_role: 'retro_score',
           content: contentPayload,
           rating: 5,
-          likes: score,
+          likes: bestScore,
           verified_download: true,
           replies: []
         })
         .select('*')
-        .single();
+        .maybeSingle();
 
       if (insertErr) {
         return res.status(500).json({ error: insertErr.message });
       }
 
+      const fallbackRow = {
+        id: `retro-${Date.now()}`,
+        game_id: gameId,
+        author_name: playerName,
+        author_avatar: resolvedAvatar,
+        content: contentPayload,
+        likes: bestScore,
+        created_at: new Date().toISOString()
+      };
+
       return res.status(200).json({
         success: true,
-        entry: parseScorePayload(inserted)
+        entry: parseScorePayload(inserted || fallbackRow)
       });
     } catch (err: any) {
       return res.status(500).json({ error: err?.message || 'Erro ao salvar pontuação no ranking' });

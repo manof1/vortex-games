@@ -84,6 +84,7 @@ msdos_files = [
     'src/data/pkgTestLabGames.ts',
     'src/data/supabasePresets.ts',
     'src/data/zukoTapochekPresets.ts',
+    'src/i18n/translations.ts',
     'src/context/GameContext.tsx',
     'src/utils/adultUtils.ts',
     'src/utils/zipBrowserReader.ts',

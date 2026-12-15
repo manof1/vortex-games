@@ -303,6 +303,39 @@ const MainContent: React.FC = () => {
           } else if (plat === 'nintendo') {
             if (!isAnyNin) return false;
             if (sub !== 'all' && !matchesNinConsole(sub)) return false;
+          } else if (plat === 'online') {
+            const isOnlineDos =
+              game.sourceOrigin === 'DosGames' ||
+              game.id.startsWith('dos-') ||
+              gamePlat === 'ms-dos';
+            const retroInfo = detectRetroPlayableInfo(game);
+            if (!isOnlineDos && !retroInfo) return false;
+
+            if (sub !== 'all') {
+              if (sub === 'msdos') {
+                if (!isOnlineDos) return false;
+              } else if (sub === 'snes') {
+                if (retroInfo?.core !== 'snes') return false;
+              } else if (sub === 'megadrive') {
+                if (retroInfo?.core !== 'segaMD') return false;
+              } else if (sub === 'gba') {
+                if (retroInfo?.core !== 'gba') return false;
+              } else if (sub === 'n64') {
+                if (retroInfo?.core !== 'n64') return false;
+              } else if (sub === 'nes') {
+                if (retroInfo?.core !== 'nes') return false;
+              } else if (sub === 'gb') {
+                if (retroInfo?.core !== 'gb') return false;
+              } else if (sub === 'mastersystem') {
+                if (retroInfo?.core !== 'segaMS' && retroInfo?.core !== 'segaGG') return false;
+              } else if (sub === 'pce') {
+                if (retroInfo?.core !== 'pce') return false;
+              } else if (sub === 'nds') {
+                if (retroInfo?.core !== 'nds') return false;
+              } else if (sub === 'ps1') {
+                if (retroInfo?.core !== 'psx') return false;
+              }
+            }
           } else if (plat === 'retro') {
             if (isAnyPs || isAnyNin) return false;
             if (sub === 'megadrive') {
@@ -445,7 +478,7 @@ const MainContent: React.FC = () => {
     }
   };
 
-  const showHero = !filters.search && (filters.category === 'Todos' || filters.category === 'Lançamentos');
+  const showHero = !filters.search && (filters.category === 'Todos' || filters.category === 'Lançamentos' || filters.category === 'JogarOnline');
 
   return (
     <div className="min-h-screen bg-[#f8fafc] text-slate-900 dark:bg-[#070b14] dark:text-slate-100 flex flex-col selection:bg-cyan-500 selection:text-slate-950 transition-colors duration-300">

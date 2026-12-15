@@ -1,12 +1,12 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { SlidersHorizontal, ArrowUpDown, X, Globe, Layers, EyeOff, Eye, ChevronDown, Check, Trophy, Play } from 'lucide-react';
+import { SlidersHorizontal, ArrowUpDown, X, Globe, Layers, EyeOff, Eye, ChevronDown, Check } from 'lucide-react';
 import { useGame } from '../context/GameContext';
 import { useLanguage } from '../context/LanguageContext';
 
 export const FilterBar: React.FC = () => {
-  const { filters, setFilters, isAdultVerified, adultGateReason, adultBlurEnabled, setAdultBlurEnabled, setIsRetroRankingOpen, openAuthModal } = useGame();
+  const { filters, setFilters, isAdultVerified, adultGateReason, adultBlurEnabled, setAdultBlurEnabled, openAuthModal } = useGame();
   const { t, language, setLanguage, supportedLanguages } = useLanguage();
-  const [openBrandMenu, setOpenBrandMenu] = useState<'playstation' | 'nintendo' | 'retro' | null>(null);
+  const [openBrandMenu, setOpenBrandMenu] = useState<'playstation' | 'nintendo' | 'retro' | 'online' | null>(null);
   const platformRowRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -58,7 +58,20 @@ export const FilterBar: React.FC = () => {
   ];
 
   const handleCategoryClick = (catId: string) => {
-    setFilters(prev => ({ ...prev, category: catId }));
+    setFilters(prev => ({
+      ...prev,
+      category: catId,
+      platform:
+        catId === 'JogarOnline'
+          ? 'online'
+          : prev.platform === 'online'
+          ? 'all'
+          : prev.platform,
+      platformConsole:
+        catId === 'JogarOnline' || prev.platform === 'online'
+          ? 'all'
+          : prev.platformConsole
+    }));
   };
 
   const handleSortChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
@@ -97,7 +110,7 @@ export const FilterBar: React.FC = () => {
     }));
   };
 
-  const BRAND_CONSOLES: Record<'playstation' | 'nintendo' | 'retro', Array<{ id: string; label: string }>> = {
+  const BRAND_CONSOLES: Record<'playstation' | 'nintendo' | 'retro' | 'online', Array<{ id: string; label: string }>> = {
     playstation: [
       { id: 'all', label: 'Todos' },
       { id: 'ps1', label: 'PlayStation' },
@@ -129,6 +142,20 @@ export const FilterBar: React.FC = () => {
       { id: 'msdos', label: 'MS-DOS (Online)' },
       { id: 'emulador', label: 'Outros Clássicos / Emulador' },
     ],
+    online: [
+      { id: 'all', label: 'Todos Online' },
+      { id: 'snes', label: 'Super Nintendo (SNES)' },
+      { id: 'megadrive', label: 'Sega Mega Drive' },
+      { id: 'gba', label: 'GBA (Game Boy Advance)' },
+      { id: 'n64', label: 'Nintendo 64 (N64)' },
+      { id: 'nes', label: 'NES (Nintendinho)' },
+      { id: 'gb', label: 'Game Boy / GBC' },
+      { id: 'mastersystem', label: 'Master System / Game Gear' },
+      { id: 'pce', label: 'PC Engine' },
+      { id: 'nds', label: 'Nintendo DS (NDS)' },
+      { id: 'ps1', label: 'PlayStation 1 (PS1)' },
+      { id: 'msdos', label: 'MS-DOS (PC Clássico)' },
+    ],
   };
 
   const PLATFORMS = [
@@ -137,10 +164,12 @@ export const FilterBar: React.FC = () => {
     { id: 'playstation' as const, label: 'PlayStation', icon: '🎮', hasMenu: true },
     { id: 'nintendo' as const, label: 'Nintendo', icon: '🍄', hasMenu: true },
     { id: 'retro' as const, label: 'Retrô & Clássicos', icon: '👾', hasMenu: true },
+    { id: 'online' as const, label: 'Jogar Online', icon: '🕹️', hasMenu: true },
   ];
 
-  const getActiveConsoleSuffix = (brandId: 'playstation' | 'nintendo' | 'retro') => {
-    if ((filters.platform || 'all') !== brandId) return '';
+  const getActiveConsoleSuffix = (brandId: 'playstation' | 'nintendo' | 'retro' | 'online') => {
+    const effectivePlatform = filters.platform === 'online' || filters.category === 'JogarOnline' ? 'online' : (filters.platform || 'all');
+    if (effectivePlatform !== brandId) return '';
     const subId = filters.platformConsole || 'all';
     if (subId === 'all') return '';
     const match = BRAND_CONSOLES[brandId].find(c => c.id === subId);
@@ -159,9 +188,12 @@ export const FilterBar: React.FC = () => {
           Plataforma:
         </span>
         {PLATFORMS.map(p => {
-          const isSelected = (filters.platform || 'all') === p.id;
+          const isSelected =
+            p.id === 'online'
+              ? (filters.platform === 'online' || filters.category === 'JogarOnline')
+              : (filters.platform || 'all') === p.id && filters.category !== 'JogarOnline';
           const isMenuOpen = p.hasMenu && openBrandMenu === p.id;
-          const suffix = p.hasMenu ? getActiveConsoleSuffix(p.id as 'playstation' | 'nintendo' | 'retro') : '';
+          const suffix = p.hasMenu ? getActiveConsoleSuffix(p.id as 'playstation' | 'nintendo' | 'retro' | 'online') : '';
 
           if (!p.hasMenu) {
             return (
@@ -170,7 +202,12 @@ export const FilterBar: React.FC = () => {
                 type="button"
                 onClick={() => {
                   setOpenBrandMenu(null);
-                  setFilters(prev => ({ ...prev, platform: p.id, platformConsole: 'all' }));
+                  setFilters(prev => ({
+                    ...prev,
+                    platform: p.id,
+                    platformConsole: 'all',
+                    category: prev.category === 'JogarOnline' ? 'Todos' : prev.category
+                  }));
                 }}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all duration-200 cursor-pointer flex items-center gap-1.5 ${
                   isSelected
@@ -184,7 +221,7 @@ export const FilterBar: React.FC = () => {
             );
           }
 
-          const brandId = p.id as 'playstation' | 'nintendo' | 'retro';
+          const brandId = p.id as 'playstation' | 'nintendo' | 'retro' | 'online';
           return (
             <div key={p.id} className="relative">
               <button
@@ -193,8 +230,22 @@ export const FilterBar: React.FC = () => {
                 aria-haspopup="listbox"
                 onClick={() => {
                   setOpenBrandMenu(prev => (prev === brandId ? null : brandId));
-                  if ((filters.platform || 'all') !== brandId) {
-                    setFilters(prev => ({ ...prev, platform: brandId, platformConsole: 'all' }));
+                  if (brandId === 'online') {
+                    if (filters.platform !== 'online' || filters.category !== 'JogarOnline') {
+                      setFilters(prev => ({
+                        ...prev,
+                        platform: 'online',
+                        platformConsole: 'all',
+                        category: 'JogarOnline'
+                      }));
+                    }
+                  } else if ((filters.platform || 'all') !== brandId || filters.category === 'JogarOnline') {
+                    setFilters(prev => ({
+                      ...prev,
+                      platform: brandId,
+                      platformConsole: 'all',
+                      category: prev.category === 'JogarOnline' ? 'Todos' : prev.category
+                    }));
                   }
                 }}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all duration-200 cursor-pointer flex items-center gap-1.5 ${
@@ -211,7 +262,7 @@ export const FilterBar: React.FC = () => {
               {isMenuOpen && (
                 <div
                   role="listbox"
-                  className="absolute left-0 top-full mt-1.5 z-50 w-56 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/90 shadow-xl shadow-slate-950/20 dark:shadow-black/60 py-1.5 overflow-hidden animate-fadeIn"
+                  className="absolute left-0 top-full mt-1.5 z-50 w-60 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/90 shadow-xl shadow-slate-950/20 dark:shadow-black/60 py-1.5 overflow-hidden animate-fadeIn"
                 >
                   <div className="px-3 py-1.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
                     <span className="text-[10px] font-black uppercase tracking-wider text-purple-600 dark:text-purple-400">
@@ -219,6 +270,8 @@ export const FilterBar: React.FC = () => {
                         ? 'Consoles PlayStation'
                         : brandId === 'nintendo'
                         ? 'Consoles Nintendo'
+                        : brandId === 'online'
+                        ? 'Consoles Jogáveis Online'
                         : 'Sistemas Retrô'}
                     </span>
                     <button
@@ -232,8 +285,12 @@ export const FilterBar: React.FC = () => {
                   </div>
                   <div className="max-h-72 overflow-y-auto py-1">
                     {BRAND_CONSOLES[brandId].map(item => {
+                      const activePlat =
+                        filters.platform === 'online' || filters.category === 'JogarOnline'
+                          ? 'online'
+                          : (filters.platform || 'all');
                       const isActiveConsole =
-                        (filters.platform || 'all') === brandId &&
+                        activePlat === brandId &&
                         (filters.platformConsole || 'all') === item.id;
                       return (
                         <button
@@ -245,7 +302,13 @@ export const FilterBar: React.FC = () => {
                             setFilters(prev => ({
                               ...prev,
                               platform: brandId,
-                              platformConsole: item.id
+                              platformConsole: item.id,
+                              category:
+                                brandId === 'online'
+                                  ? 'JogarOnline'
+                                  : prev.category === 'JogarOnline'
+                                  ? 'Todos'
+                                  : prev.category
                             }));
                             setOpenBrandMenu(null);
                           }}
@@ -267,38 +330,8 @@ export const FilterBar: React.FC = () => {
           );
         })}
 
-        {/* Online Play, Retro Ranking & Adult Content Quick Filters */}
+        {/* Adult Content & Clear Quick Filters */}
         <div className="flex items-center gap-1.5 ml-auto shrink-0 flex-wrap">
-          <button
-            type="button"
-            onClick={() =>
-              setFilters(prev => ({
-                ...prev,
-                category: prev.category === 'JogarOnline' ? 'Todos' : 'JogarOnline',
-                platform: prev.category === 'JogarOnline' ? prev.platform : 'all',
-                platformConsole: 'all'
-              }))
-            }
-            className={`px-2.5 py-1 rounded-xl text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1 border whitespace-nowrap ${
-              filters.category === 'JogarOnline'
-                ? 'bg-purple-600 text-white border-purple-400 shadow-sm'
-                : 'bg-purple-500/15 text-purple-600 dark:text-purple-300 border-purple-500/35 hover:bg-purple-500/25'
-            }`}
-            title="Mostrar apenas jogos que podem ser jogados online direto no navegador"
-          >
-            <Play className={`w-3 h-3 ${filters.category === 'JogarOnline' ? 'fill-white' : 'fill-current'}`} />
-            <span>Jogar Online</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setIsRetroRankingOpen(true)}
-            className="px-2.5 py-1 rounded-xl text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1 border whitespace-nowrap bg-amber-500/10 text-amber-600 dark:text-amber-300 border-amber-500/30 hover:bg-amber-500/20"
-            title="Ver Ranking de quem já jogou online e recordes"
-          >
-            <Trophy className="w-3 h-3" />
-            <span>Ranking Retrô</span>
-          </button>
 
           {(() => {
             const isAdultShowing = isAdultVerified && !filters.hideAdult && !adultBlurEnabled;
@@ -353,7 +386,7 @@ export const FilterBar: React.FC = () => {
               className="flex items-center gap-1 text-xs text-rose-500 hover:text-rose-600 dark:text-rose-400 dark:hover:text-rose-300 transition-colors py-1 px-1 font-bold cursor-pointer whitespace-nowrap shrink-0"
             >
               <X className="w-3.5 h-3.5" />
-              <span>{t('filter.clearFilters', 'Limpar Filtros')}</span>
+              <span>{t('filter.clearFilters', 'Limpar')}</span>
             </button>
           )}
         </div>

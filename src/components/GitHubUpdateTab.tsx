@@ -71,6 +71,7 @@ const MSDOS_KEY_PATHS = new Set([
   'src/components/UserMenuModal.tsx',
   'src/components/ConsoleAutomationHubTab.tsx',
   'src/components/SourceScannerModal.tsx',
+  'src/i18n/translations.ts',
   'src/context/GameContext.tsx',
   'src/types/index.ts',
   'src/App.tsx',

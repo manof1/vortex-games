@@ -531,7 +531,7 @@ export const Header: React.FC = () => {
                         setFilters(prev => ({
                           ...prev,
                           category: 'JogarOnline',
-                          platform: 'all',
+                          platform: 'online',
                           platformConsole: 'all',
                           search: ''
                         }));
@@ -579,13 +579,13 @@ export const Header: React.FC = () => {
                   setIsRetroPlayMenuOpen(false);
                 }}
                 className={`flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer border whitespace-nowrap shrink-0 ${
-                  filters.platform && filters.platform !== 'all'
+                  filters.platform && filters.platform !== 'all' && filters.platform !== 'online'
                     ? 'bg-cyan-500 text-slate-950 border-cyan-400 shadow-md shadow-cyan-500/25 ring-1 ring-cyan-300'
                     : 'text-slate-700 dark:text-slate-200 hover:text-cyan-600 dark:hover:text-cyan-400 bg-slate-100 dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 border-slate-200 dark:border-slate-800'
                 }`}
                 title="Acessar o Catálogo Completo ou filtrar por PlayStation, Nintendo e Retrô"
               >
-                <Layers className={`w-4 h-4 ${filters.platform && filters.platform !== 'all' ? 'text-slate-950' : 'text-cyan-500'}`} />
+                <Layers className={`w-4 h-4 ${filters.platform && filters.platform !== 'all' && filters.platform !== 'online' ? 'text-slate-950' : 'text-cyan-500'}`} />
                 <span>{t('header.catalog', 'Catálogo')}</span>
                 <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${isCatalogMenuOpen ? 'rotate-180' : ''}`} />
               </button>
