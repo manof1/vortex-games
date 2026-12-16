@@ -2,13 +2,13 @@
  * scripts/sync-daily-backfill.js
  * Regra Diária por Plataforma & Tipo (18 categorias):
  * - Busca TODOS os lançamentos novos sempre (PC/Switch/MS-DOS + 5 Repositórios de Consoles)
- * - Importa gradualmente +10 jogos antigos/dia por plataforma PC/MS-DOS e +100/dia em cada um dos 5 portais de Consoles (até 31/12/2026)
+ * - Importa gradualmente +10 jogos antigos/dia por plataforma PC/MS-DOS e +100/dia em hShop até 31/12/2026; e +100/dia prorrogados até 01/02/2027 nos 4 portais maiores:
  *   • NoPayStation (PS3, PS Vita, PSP, PS1 PKG)
- *   • hShop (Nintendo 3DS .CIA)
- *   • Internet Archive (PS1, PS2, GameCube, Dreamcast, Wii)
+ *   • Internet Archive (12 coleções: Retrô Online + Consoles ISO/WAD)
  *   • CDRomance (Traduções, Hacks & Improvements Retrô)
  *   • RomsLab (Nintendo Switch NSP/XCI + Blur Automático +18)
- * - A partir de 01/01/2027 busca apenas lançamentos novos em todas as plataformas e tipos
+ * - hShop (Nintendo 3DS .CIA) segue até 31/12/2026
+ * - Após as datas limites busca apenas lançamentos novos em todas as plataformas e tipos
  *
  * Uso:
  *   node scripts/sync-daily-backfill.js
@@ -27,6 +27,7 @@ const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABA
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 const BOT_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) VortexGamesBot/1.0';
 const BACKFILL_DEADLINE_ISO = '2026-12-31T23:59:59.999Z';
+const EXTENDED_CONSOLE_BACKFILL_DEADLINE_ISO = '2027-02-01T23:59:59.999Z';
 
 function decodeHtml(html) {
   if (!html) return '';
@@ -4289,15 +4290,19 @@ function classifyBucketNode(row) {
 
 export async function runDailyBackfill(requestedOldLimit = 10, requestedConsoleOldLimit = 100, consolesOnly = false) {
   const isBackfillActive = Date.now() <= Date.parse(BACKFILL_DEADLINE_ISO);
+  const isExtendedConsoleBackfillActive = Date.now() <= Date.parse(EXTENDED_CONSOLE_BACKFILL_DEADLINE_ISO);
   const oldLimit = isBackfillActive ? Math.max(0, requestedOldLimit) : 0;
   const consoleOldLimit = isBackfillActive ? Math.max(0, requestedConsoleOldLimit) : 0;
+  const extendedConsoleOldLimit = isExtendedConsoleBackfillActive ? Math.max(0, requestedConsoleOldLimit) : 0;
 
   console.log(
     isBackfillActive
       ? consolesOnly
-        ? `🎮 [CONSOLES] Buscando TODOS os novos + ${consoleOldLimit} antigos em cada um dos 5 repositórios de consoles...`
-        : `⏰ [REGRA DIÁRIA] Ativa até 31/12/2026: PC/MS-DOS (+${oldLimit}/dia) + 5 Repositórios de Consoles (+${consoleOldLimit}/dia cada) + Todos os novos sempre.`
-      : `⏰ [REGRA DIÁRIA] Pós-31/12/2026: Buscando APENAS TODOS os jogos novos por plataforma e tipo...`
+        ? `🎮 [CONSOLES] Buscando TODOS os novos + ${consoleOldLimit} antigos em hShop (até 31/12/2026) e +${extendedConsoleOldLimit} em NoPayStation/Internet Archive/CDRomance/RomsLab (até 01/02/2027)...`
+        : `⏰ [REGRA DIÁRIA] PC/MS-DOS (+${oldLimit}/dia) & hShop (+${consoleOldLimit}/dia) até 31/12/2026; NoPayStation, Internet Archive, CDRomance e RomsLab (+${extendedConsoleOldLimit}/dia) prorrogados até 01/02/2027 + Todos os novos sempre.`
+      : isExtendedConsoleBackfillActive
+      ? `⏰ [REGRA DIÁRIA] Prorrogação até 01/02/2027: NoPayStation, Internet Archive, CDRomance e RomsLab (+${extendedConsoleOldLimit}/dia) + Apenas novos nas demais fontes...`
+      : `⏰ [REGRA DIÁRIA] Pós-01/02/2027: Buscando APENAS TODOS os jogos novos por plataforma e tipo...`
   );
 
   const existingIds = new Set();
@@ -4508,7 +4513,7 @@ export async function runDailyBackfill(requestedOldLimit = 10, requestedConsoleO
       existingIds,
       existingSlugs,
       initialCountInDb: countByBucket['nopaystation'] || 0,
-      oldLimit: consoleOldLimit
+      oldLimit: extendedConsoleOldLimit
     }),
     syncHShop3ds({
       existingIds,
@@ -4520,20 +4525,20 @@ export async function runDailyBackfill(requestedOldLimit = 10, requestedConsoleO
       existingIds,
       existingSlugs,
       initialCountInDb: countByBucket['archive_consoles'] || 0,
-      oldLimit: consoleOldLimit
+      oldLimit: extendedConsoleOldLimit
     }),
     syncCdRomanceDatabase({
       existingIds,
       existingSlugs,
       initialCountInDb: countByBucket['cdromance'] || 0,
-      oldLimit: consoleOldLimit
+      oldLimit: extendedConsoleOldLimit
     }),
     syncRomsLabSwitch({
       existingIds,
       existingSlugs,
       oldestCursorIso: oldestByBucket['romslab_switch'] || null,
       initialCountInDb: countByBucket['romslab_switch'] || 0,
-      oldLimit: consoleOldLimit
+      oldLimit: extendedConsoleOldLimit
     })
   ]);
 
@@ -4548,8 +4553,15 @@ export async function runDailyBackfill(requestedOldLimit = 10, requestedConsoleO
   console.table(tableReport);
 
   const totalAdded = Object.values(tableReport).reduce((sum, s) => sum + s.newAdded + s.oldAdded, 0);
-  console.log(`🎉 Regra diária concluída! Total adicionado: ${totalAdded} jogo(s) em ${Object.keys(tableReport).length} categorias/portais. (Backfill antigos ativo até 31/12/2026: ${isBackfillActive})`);
-  return { ...tableReport, totalAdded, backfillActive: isBackfillActive, backfillEndsAt: BACKFILL_DEADLINE_ISO };
+  console.log(`🎉 Regra diária concluída! Total adicionado: ${totalAdded} jogo(s) em ${Object.keys(tableReport).length} categorias/portais. (Padrão até 31/12/2026: ${isBackfillActive} | Prorrogado até 01/02/2027: ${isExtendedConsoleBackfillActive})`);
+  return {
+    ...tableReport,
+    totalAdded,
+    backfillActive: isBackfillActive,
+    extendedConsoleBackfillActive: isExtendedConsoleBackfillActive,
+    backfillEndsAt: BACKFILL_DEADLINE_ISO,
+    extendedConsoleBackfillEndsAt: EXTENDED_CONSOLE_BACKFILL_DEADLINE_ISO
+  };
 }
 
 if (process.argv[1] && process.argv[1].endsWith('sync-daily-backfill.js')) {

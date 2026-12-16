@@ -21,6 +21,7 @@ const BOT_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) VortexGamesBot/1.0';
 const OLD_GAMES_PER_SITE_PER_DAY = 10;
 const CONSOLE_OLD_GAMES_PER_SITE_PER_DAY = 100;
 const BACKFILL_DEADLINE_ISO = '2026-12-31T23:59:59.999Z';
+const EXTENDED_CONSOLE_BACKFILL_DEADLINE_ISO = '2027-02-01T23:59:59.999Z';
 
 function decodeHtml(html: string): string {
   if (!html) return '';
@@ -4596,13 +4597,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const requestedConsoleLimit = Math.min(100, Math.max(0, Number(req.query?.console_old_limit ?? CONSOLE_OLD_GAMES_PER_SITE_PER_DAY)));
     const scope = String(req.query?.scope || 'all').toLowerCase();
     const isBackfillActive = Date.now() <= Date.parse(BACKFILL_DEADLINE_ISO);
+    const isExtendedConsoleBackfillActive = Date.now() <= Date.parse(EXTENDED_CONSOLE_BACKFILL_DEADLINE_ISO);
     const oldLimit = (!isBackfillActive || req.query?.mode === 'new-only') ? 0 : requestedLimit;
     const consoleOldLimit = (!isBackfillActive || req.query?.mode === 'new-only') ? 0 : requestedConsoleLimit;
+    const extendedConsoleOldLimit = (!isExtendedConsoleBackfillActive || req.query?.mode === 'new-only') ? 0 : requestedConsoleLimit;
 
     console.log(
       isBackfillActive
-        ? `⏰ [CRON DIÁRIO] Ativo até 31/12/2026: PC/MS-DOS (+${oldLimit}/dia) & 5 Repositórios de Consoles (+${consoleOldLimit}/dia cada) + Todos os novos sempre.`
-        : `⏰ [CRON DIÁRIO] Período pós-31/12/2026: Buscando APENAS TODOS os lançamentos novos em todas as fontes.`
+        ? `⏰ [CRON DIÁRIO] Ativo até 31/12/2026 (PC/MS-DOS +${oldLimit}/dia & hShop +${consoleOldLimit}/dia) e prorrogado até 01/02/2027 (NoPayStation, Internet Archive, CDRomance e RomsLab +${extendedConsoleOldLimit}/dia) + Todos os novos sempre.`
+        : isExtendedConsoleBackfillActive
+        ? `⏰ [CRON DIÁRIO] Prorrogação ativa até 01/02/2027 para NoPayStation, Internet Archive, CDRomance e RomsLab (+${extendedConsoleOldLimit}/dia) + Apenas novos nas demais fontes.`
+        : `⏰ [CRON DIÁRIO] Período pós-01/02/2027: Buscando APENAS TODOS os lançamentos novos em todas as fontes.`
     );
 
     const existingIds = new Set<string>();
@@ -4872,7 +4877,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           emptyStats('dos_msdos', 'dos.games (MS-DOS)')
         ];
 
-    // 3. Executar os 5 Repositórios de Consoles (+100 antigos/dia por site + novos sempre)
+    // 3. Executar os 5 Repositórios de Consoles (+100 antigos/dia por site: hShop até 31/12/2026; NoPayStation, Internet Archive, CDRomance e RomsLab prorrogados até 01/02/2027 + novos sempre)
     const [
       npsStats,
       hshopStats,
@@ -4886,7 +4891,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             existingIds,
             existingSlugs,
             initialCountInDb: countByBucket['nopaystation'] || 0,
-            oldLimit: consoleOldLimit
+            oldLimit: extendedConsoleOldLimit
           }),
           syncHShop3ds({
             supabase,
@@ -4900,14 +4905,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             existingIds,
             existingSlugs,
             initialCountInDb: countByBucket['archive_consoles'] || 0,
-            oldLimit: consoleOldLimit
+            oldLimit: extendedConsoleOldLimit
           }),
           syncCdRomanceDatabase({
             supabase,
             existingIds,
             existingSlugs,
             initialCountInDb: countByBucket['cdromance'] || 0,
-            oldLimit: consoleOldLimit
+            oldLimit: extendedConsoleOldLimit
           }),
           syncRomsLabSwitch({
             supabase,
@@ -4915,7 +4920,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             existingSlugs,
             oldestCursorIso: oldestByBucket['romslab_switch'] || null,
             initialCountInDb: countByBucket['romslab_switch'] || 0,
-            oldLimit: consoleOldLimit
+            oldLimit: extendedConsoleOldLimit
           })
         ])
       : [
@@ -4959,13 +4964,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(200).json({
       success: true,
       backfillActive: isBackfillActive,
+      extendedConsoleBackfillActive: isExtendedConsoleBackfillActive,
       backfillEndsAt: BACKFILL_DEADLINE_ISO,
+      extendedConsoleBackfillEndsAt: EXTENDED_CONSOLE_BACKFILL_DEADLINE_ISO,
       message: isBackfillActive
-        ? `Regra diária executada (até 31/12/2026): ${totalNewAdded} novos + ${totalOldAdded} antigos (${oldLimit}/dia PC & MS-DOS + ${consoleOldLimit}/dia nos 5 portais de Consoles).`
-        : `Regra pós-31/12/2026 executada: busca automática apenas de TODOS os jogos novos (${totalNewAdded} adicionados em todas as plataformas).`,
+        ? `Regra diária executada: ${totalNewAdded} novos + ${totalOldAdded} antigos (PC/MS-DOS ${oldLimit}/dia e hShop ${consoleOldLimit}/dia até 31/12/2026; NoPayStation, Internet Archive, CDRomance e RomsLab ${extendedConsoleOldLimit}/dia prorrogados até 01/02/2027).`
+        : isExtendedConsoleBackfillActive
+        ? `Prorrogação até 01/02/2027 executada: ${totalNewAdded} novos + ${totalOldAdded} antigos em NoPayStation, Internet Archive, CDRomance e RomsLab (${extendedConsoleOldLimit}/dia cada). Demais portais em modo apenas novos.`
+        : `Regra pós-01/02/2027 executada: busca automática apenas de TODOS os jogos novos (${totalNewAdded} adicionados em todas as plataformas).`,
       processed: processedCount,
       oldLimitPerSite: oldLimit,
       consoleOldLimitPerSite: consoleOldLimit,
+      extendedConsoleOldLimitPerSite: extendedConsoleOldLimit,
       bucketsCount: allBuckets.length,
       summary: {
         fitgirl: fgCombined,
