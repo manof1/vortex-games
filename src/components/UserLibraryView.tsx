@@ -66,7 +66,7 @@ export const UserLibraryView: React.FC<UserLibraryViewProps> = ({ onClose }) => 
       return;
     }
     const magnet = game.downloadLinks.find((l: any) => l.type === 'magnet' || l.type === 'torrent');
-    if (magnet) {
+    if (magnet?.url) {
       incrementDownload(game.id);
       const cleanUrl = magnet.url.startsWith('magnet:')
         ? sanitizeMagnetLink(magnet.url, `${game.title} [${game.repackInfo?.repacker || 'BOX161 TORRENT'}]`)

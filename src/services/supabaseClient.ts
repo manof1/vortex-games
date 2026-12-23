@@ -124,41 +124,193 @@ export function mapSupabaseRowToGame(item: any, isSummary = false): Game {
   };
 }
 
+const CATALOG_IDB_NAME = 'vortex_catalog_cache_v1';
+const CATALOG_IDB_STORE = 'catalog';
+const CATALOG_CACHE_KEY = 'slim_games_v2';
+const CATALOG_CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutos
+const gameDetailMemoryCache = new Map<string, { at: number; game: Game }>();
+const DETAIL_CACHE_TTL_MS = 15 * 60 * 1000;
+
+function openCatalogIdb(): Promise<IDBDatabase | null> {
+  if (typeof window === 'undefined' || !('indexedDB' in window)) return Promise.resolve(null);
+  return new Promise(resolve => {
+    try {
+      const req = indexedDB.open(CATALOG_IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(CATALOG_IDB_STORE)) {
+          db.createObjectStore(CATALOG_IDB_STORE);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function readCatalogCache(): Promise<{ at: number; rows: any[] } | null> {
+  const db = await openCatalogIdb();
+  if (!db) return null;
+  return new Promise(resolve => {
+    try {
+      const tx = db.transaction(CATALOG_IDB_STORE, 'readonly');
+      const req = tx.objectStore(CATALOG_IDB_STORE).get(CATALOG_CACHE_KEY);
+      req.onsuccess = () => {
+        const val = req.result;
+        db.close();
+        if (val && typeof val.at === 'number' && Array.isArray(val.rows) && val.rows.length > 0) {
+          resolve(val);
+        } else {
+          resolve(null);
+        }
+      };
+      req.onerror = () => {
+        db.close();
+        resolve(null);
+      };
+    } catch {
+      db.close();
+      resolve(null);
+    }
+  });
+}
+
+async function writeCatalogCache(rows: any[]): Promise<void> {
+  const db = await openCatalogIdb();
+  if (!db) return;
+  return new Promise(resolve => {
+    try {
+      const tx = db.transaction(CATALOG_IDB_STORE, 'readwrite');
+      tx.objectStore(CATALOG_IDB_STORE).put({ at: Date.now(), rows }, CATALOG_CACHE_KEY);
+      tx.oncomplete = () => {
+        db.close();
+        resolve();
+      };
+      tx.onerror = () => {
+        db.close();
+        resolve();
+      };
+    } catch {
+      db.close();
+      resolve();
+    }
+  });
+}
+
+export async function clearCatalogCache(): Promise<void> {
+  gameDetailMemoryCache.clear();
+  const db = await openCatalogIdb();
+  if (!db) return;
+  return new Promise(resolve => {
+    try {
+      const tx = db.transaction(CATALOG_IDB_STORE, 'readwrite');
+      tx.objectStore(CATALOG_IDB_STORE).delete(CATALOG_CACHE_KEY);
+      tx.oncomplete = () => {
+        db.close();
+        resolve();
+      };
+      tx.onerror = () => {
+        db.close();
+        resolve();
+      };
+    } catch {
+      db.close();
+      resolve();
+    }
+  });
+}
+
 /**
- * Busca catálogo de jogos priorizando o endpoint cacheado na CDN (/api/games)
- * para economizar egress do Supabase, com fallback automático para o banco direto.
+ * Busca catálogo de jogos priorizando cache local IndexedDB (30 min) e depois
+ * o endpoint compacto cacheado na CDN (/api/games, 3000 jogos por requisição).
  */
-export async function fetchGamesFromSupabase(): Promise<Game[] | null> {
-  // 1. Tenta endpoint cacheado /api/games (Vercel CDN + Vite middleware)
+export async function fetchGamesFromSupabase(
+  onFirstBatch?: (firstGames: Game[]) => void
+): Promise<Game[] | null> {
+  const mapBatch = (rows: any[]) =>
+    rows.filter(item => !isBlockedSourceGame(item)).map(item => mapSupabaseRowToGame(item, true));
+
+  // 0. Tenta cache local IndexedDB para evitar requisições repetidas à Vercel/Supabase
+  if (typeof window !== 'undefined') {
+    const cached = await readCatalogCache();
+    if (cached && cached.rows.length > 0) {
+      const mappedCached = mapBatch(cached.rows);
+      if (Date.now() - cached.at < CATALOG_CACHE_TTL_MS) {
+        return mappedCached;
+      }
+      // Cache expirado: renderiza imediatamente o snapshot anterior enquanto revalida
+      if (onFirstBatch && mappedCached.length > 0) {
+        onFirstBatch(mappedCached);
+      }
+    }
+  }
+
+  // 1. Tenta endpoint cacheado /api/games (Vercel CDN + Vite middleware, lotes de 2000)
   if (typeof window !== 'undefined') {
     try {
-      const pageSize = 1000;
-      let offset = 0;
-      const allSlimRows: any[] = [];
-      let apiWorked = true;
-
-      while (true) {
-        const res = await fetch(`/api/games?offset=${offset}&limit=${pageSize}`);
+      const pageSize = 2000;
+      const fetchApiPage = async (offset: number, withCount = false) => {
+        const res = await fetch(`/api/games?offset=${offset}&limit=${pageSize}${withCount ? '&withCount=1' : ''}`);
         const contentType = res.headers.get('content-type') || '';
-        if (!res.ok || !contentType.includes('application/json')) {
-          apiWorked = false;
-          break;
-        }
+        if (!res.ok || !contentType.includes('application/json')) return null;
         const json = await res.json();
         const rows = Array.isArray(json?.games) ? json.games : null;
-        if (!rows) {
-          apiWorked = false;
-          break;
-        }
-        allSlimRows.push(...rows);
-        if (!json.hasMore || rows.length < pageSize) break;
-        offset += pageSize;
-      }
+        if (!rows) return null;
+        return {
+          rows,
+          hasMore: Boolean(json.hasMore),
+          totalCount: typeof json.totalCount === 'number' ? json.totalCount : null
+        };
+      };
 
-      if (apiWorked && allSlimRows.length > 0) {
-        return allSlimRows
-          .filter(item => !isBlockedSourceGame(item))
-          .map(item => mapSupabaseRowToGame(item, true));
+      const firstPage = await fetchApiPage(0, true);
+      if (firstPage && firstPage.rows.length > 0) {
+        const firstMapped = mapBatch(firstPage.rows);
+        if (onFirstBatch && firstMapped.length > 0) {
+          onFirstBatch(firstMapped);
+        }
+
+        const allSlimRows: any[] = [...firstPage.rows];
+
+        if (firstPage.hasMore && firstPage.rows.length > 0) {
+          if (firstPage.totalCount && firstPage.totalCount > allSlimRows.length) {
+            const offsets: number[] = [];
+            for (let off = firstPage.rows.length; off < firstPage.totalCount; off += pageSize) {
+              offsets.push(off);
+            }
+            const CONCURRENCY = 2;
+            for (let i = 0; i < offsets.length; i += CONCURRENCY) {
+              const batchOffsets = offsets.slice(i, i + CONCURRENCY);
+              const results = await Promise.all(batchOffsets.map(off => fetchApiPage(off, false)));
+              let stopEarly = false;
+              for (const page of results) {
+                if (!page) {
+                  stopEarly = true;
+                  continue;
+                }
+                allSlimRows.push(...page.rows);
+                if (!page.hasMore || page.rows.length === 0) {
+                  stopEarly = true;
+                }
+              }
+              if (stopEarly) break;
+            }
+          } else {
+            let offset = firstPage.rows.length;
+            while (true) {
+              const page = await fetchApiPage(offset, false);
+              if (!page || page.rows.length === 0) break;
+              allSlimRows.push(...page.rows);
+              if (!page.hasMore) break;
+              offset += page.rows.length;
+            }
+          }
+        }
+
+        writeCatalogCache(allSlimRows).catch(() => undefined);
+        return mapBatch(allSlimRows);
       }
     } catch {
       // Continua para o fallback direto do Supabase
@@ -205,11 +357,24 @@ export async function fetchGamesFromSupabase(): Promise<Game[] | null> {
 
 /**
  * Busca os detalhes completos de um único jogo sob demanda (links, sinopse, screenshots, requisitos),
- * usando primeiro o endpoint cacheado /api/games?id=... e com fallback direto para o Supabase.
+ * com cache em memória (15 min), endpoint cacheado /api/games?id=... e fallback direto ao Supabase.
  */
 export async function fetchGameDetailFromSupabase(idOrSlug: { id?: string; slug?: string }): Promise<Game | null> {
   const { id, slug } = idOrSlug;
   if (!id && !slug) return null;
+
+  const cacheKey = id ? `id:${id}` : `slug:${slug}`;
+  const mem = gameDetailMemoryCache.get(cacheKey);
+  if (mem && Date.now() - mem.at < DETAIL_CACHE_TTL_MS) {
+    return mem.game;
+  }
+
+  const remember = (game: Game) => {
+    const entry = { at: Date.now(), game };
+    if (game.id) gameDetailMemoryCache.set(`id:${game.id}`, entry);
+    if (game.slug) gameDetailMemoryCache.set(`slug:${game.slug}`, entry);
+    return game;
+  };
 
   if (typeof window !== 'undefined') {
     try {
@@ -221,7 +386,7 @@ export async function fetchGameDetailFromSupabase(idOrSlug: { id?: string; slug?
       if (res.ok && contentType.includes('application/json')) {
         const json = await res.json();
         if (json?.game) {
-          return mapSupabaseRowToGame(json.game, false);
+          return remember(mapSupabaseRowToGame(json.game, false));
         }
       }
     } catch {
@@ -238,7 +403,7 @@ export async function fetchGameDetailFromSupabase(idOrSlug: { id?: string; slug?
     }
     const { data, error } = await query.maybeSingle();
     if (error || !data || isBlockedSourceGame(data)) return null;
-    return mapSupabaseRowToGame(data, false);
+    return remember(mapSupabaseRowToGame(data, false));
   } catch {
     return null;
   }
@@ -309,6 +474,7 @@ export async function upsertGameToSupabase(game: Game): Promise<{ success: boole
       console.error('Erro ao salvar no Supabase:', error.message);
       return { success: false, error: error.message };
     }
+    clearCatalogCache().catch(() => undefined);
     return { success: true };
   } catch (err: any) {
     console.error('Exceção ao salvar no Supabase:', err);
@@ -353,6 +519,7 @@ export async function deleteGameFromSupabase(gameId: string): Promise<{ success:
     if (error) {
       return { success: false, error: error.message };
     }
+    clearCatalogCache().catch(() => undefined);
     return { success: true };
   } catch (err: any) {
     return { success: false, error: err?.message || 'Erro ao excluir' };

@@ -491,22 +491,24 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Carregar jogos e comentários reais do Supabase ao iniciar
   useEffect(() => {
     let isMounted = true;
-    fetchGamesFromSupabase().then(remoteGames => {
-      if (isMounted && remoteGames && remoteGames.length > 0) {
-        let latestMerged: Game[] = [];
-        setGames(prev => {
-          let userVotesMap: Record<string, number> = {};
-          try {
-            userVotesMap = JSON.parse(localStorage.getItem('vortex_user_votes') || '{}');
-          } catch {
-            userVotesMap = {};
-          }
-          const localStats = loadStoredGameStats();
-          const prevMap = new Map<string, Game>(prev.map(pg => [pg.id, pg]));
 
-          const sanitizedRemote = remoteGames
-            .filter(g => !isBlockedSourceGame(g))
-            .map(g => {
+    const applyRemoteGames = (remoteGames: Game[], emitBotNotifications: boolean) => {
+      if (!isMounted || !remoteGames || remoteGames.length === 0) return;
+
+      let latestMerged: Game[] = [];
+      setGames(prev => {
+        let userVotesMap: Record<string, number> = {};
+        try {
+          userVotesMap = JSON.parse(localStorage.getItem('vortex_user_votes') || '{}');
+        } catch {
+          userVotesMap = {};
+        }
+        const localStats = loadStoredGameStats();
+        const prevMap = new Map<string, Game>(prev.map(pg => [pg.id, pg]));
+
+        const sanitizedRemote = remoteGames
+          .filter(g => !isBlockedSourceGame(g))
+          .map(g => {
             const realVote = userVotesMap[g.id];
             const stat = localStats[g.id];
             const prevGame = prevMap.get(g.id);
@@ -535,19 +537,21 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
             };
           });
 
-          const remoteIds = new Set(sanitizedRemote.map(g => g.id));
-          latestMerged = [...sanitizedRemote, ...prev.filter(g => !remoteIds.has(g.id))];
-          gamesRef.current = latestMerged;
-          return latestMerged;
-        });
+        const remoteIds = new Set(sanitizedRemote.map(g => g.id));
+        latestMerged = [...sanitizedRemote, ...prev.filter(g => !remoteIds.has(g.id))];
+        gamesRef.current = latestMerged;
+        return latestMerged;
+      });
 
-        setActiveGameState(cur => {
-          if (!cur || latestMerged.length === 0) return cur;
-          return latestMerged.find(m => m.id === cur.id) || cur;
-        });
+      setActiveGameState(cur => {
+        if (!cur || !cur._isSummary || latestMerged.length === 0) return cur;
+        return latestMerged.find(m => m.id === cur.id) || cur;
+      });
 
-        // Add notifications for newly detected FitGirl & DODI games
-        const automatedGames = remoteGames.filter(g => g.id.startsWith('fg-') || g.id.startsWith('dodi-'));
+      if (emitBotNotifications) {
+        const automatedGames = remoteGames
+          .filter(g => g.id.startsWith('fg-') || g.id.startsWith('dodi-'))
+          .slice(0, 10);
         if (automatedGames.length > 0) {
           setNotifications(prev => {
             const existingNotifIds = new Set(prev.map(n => n.gameId));
@@ -567,9 +571,17 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 });
               }
             }
-            return newNotifs.length > 0 ? [...newNotifs, ...prev] : prev;
+            return newNotifs.length > 0 ? [...newNotifs, ...prev].slice(0, 50) : prev;
           });
         }
+      }
+    };
+
+    fetchGamesFromSupabase((firstBatch) => {
+      applyRemoteGames(firstBatch, false);
+    }).then(remoteGames => {
+      if (remoteGames && remoteGames.length > 0) {
+        applyRemoteGames(remoteGames, true);
       }
     });
 
@@ -616,11 +628,15 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Trigger manual sync or simulated hourly cron run
   const triggerManualSync = (): { addedCount: number; message: string } => {
-    const newReleases = checkForNewFitGirlReleases(games);
+    const newReleases = checkForNewFitGirlReleases(gamesRef.current);
     const nowTime = new Date().toLocaleTimeString('pt-BR');
 
     if (newReleases.length > 0) {
-      setGames(prev => [...newReleases, ...prev]);
+      setGames(prev => {
+        const next = [...newReleases, ...prev];
+        gamesRef.current = next;
+        return next;
+      });
 
       // Add notification for each new game
       const notifs: SiteNotification[] = newReleases.map(g => ({
@@ -633,7 +649,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         read: false,
         coverUrl: g.coverUrl
       }));
-      setNotifications(prev => [...notifs, ...prev]);
+      setNotifications(prev => [...notifs, ...prev].slice(0, 50));
 
       const logMsg = `Cron Executado: ${newReleases.length} novo(s) jogo(s) detectado(s) e publicado(s) no portal!`;
       setSyncLogs(prev => [
@@ -679,13 +695,12 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     if (!autoSyncConfig.enabled) return;
 
-    // Check once on load if needed, and interval every 3 minutes (simulating fast daemon in browser)
     const interval = setInterval(() => {
       triggerManualSync();
-    }, 180000); // 3 minutes for rich live demonstration
+    }, 180000);
 
     return () => clearInterval(interval);
-  }, [autoSyncConfig.enabled, games]);
+  }, [autoSyncConfig.enabled]);
 
   // Navigation & Modals
   const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTERS);

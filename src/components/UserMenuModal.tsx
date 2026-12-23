@@ -215,10 +215,10 @@ export const UserMenuModal: React.FC<UserMenuModalProps> = ({ onClose }) => {
       openAuthModal('register', '🔒 Crie sua conta gratuita ou faça login para liberar o download direto deste jogo.');
       return;
     }
-    incrementDownload(game.id);
     const link = game.downloadLinks.find((l: any) => l.type === 'magnet' || l.type === 'torrent') || game.downloadLinks[0];
-    if (link) {
-      if (link.type === 'magnet' || link.url?.startsWith('magnet:')) {
+    if (link?.url) {
+      incrementDownload(game.id);
+      if (link.type === 'magnet' || link.url.startsWith('magnet:')) {
         const cleanUrl = sanitizeMagnetLink(link.url, `${game.title} [${game.repackInfo?.repacker || 'BOX161 TORRENT'}]`);
         window.location.href = cleanUrl;
       } else {
