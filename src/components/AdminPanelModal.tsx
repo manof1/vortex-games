@@ -1453,14 +1453,14 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ onClose }) => 
                         REGRA DIÁRIA POR PLATAFORMA & TIPO • 18 CATEGORIAS
                       </span>
                       <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                        +10/dia PC até 31/12/2026 • +100/dia Consoles (prorrogado até 01/02/2027 em 4 portais) • Novos sempre
+                        +10/dia PC • +100/dia em 5 Consoles até 31/12/2026 • Novos sempre
                       </span>
                     </div>
                     <h4 className="text-base font-black text-white font-display">
                       Todos os Lançamentos Novos Sempre + Backfill Gradual (PC • Switch • +18 • MS-DOS • 5 Portais de Consoles)
                     </h4>
                     <p className="text-xs text-slate-300 max-w-3xl leading-relaxed">
-                      Todos os dias às 00:00 UTC, o robô envia <strong>10 antigos/dia das 13 categorias PC/Switch/MS-DOS</strong> e <strong>100/dia do hShop (3DS)</strong> até <strong>31/12/2026</strong>, e <strong>100 jogos/dia até 01/02/2027</strong> nos 4 maiores portais (<strong>NoPayStation</strong> PS3/Vita/PSP/PS1, <strong>Internet Archive</strong> 12 coleções Retrô/ISO, <strong>CDRomance</strong> Traduções/Hacks e <strong>RomsLab</strong> Switch NSP/XCI com blur +18) + <strong>todos os novos sempre</strong>. Após as datas limites, puxa apenas lançamentos novos em todas as categorias.
+                      Todos os dias às 00:00 UTC, até <strong>31/12/2026</strong> o robô envia <strong>10 antigos/dia das 13 categorias PC/Switch/MS-DOS</strong> e <strong>100 jogos/dia de cada um dos 5 repositórios de consoles</strong> (<strong>NoPayStation</strong> PS3/Vita/PSP/PS1, <strong>hShop</strong> 3DS, <strong>Internet Archive</strong> PS1/PS2/GameCube/Dreamcast/Wii, <strong>CDRomance</strong> Traduções/Hacks e <strong>RomsLab</strong> Switch NSP/XCI com blur +18) + <strong>todos os novos sempre</strong>. A partir de <strong>01/01/2027</strong>, puxa apenas lançamentos novos em todas as categorias.
                     </p>
                   </div>
 
