@@ -17,6 +17,37 @@ export const SUPABASE_ANON_KEY =
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
+const SLIM_FALLBACK_COLUMNS = [
+  'id',
+  'title',
+  'slug',
+  'cover_url',
+  'genres',
+  'categories',
+  'release_year',
+  'repacker',
+  'version',
+  'repack_size',
+  'crack_group',
+  'title_id',
+  'source_origin',
+  'has_pkg_format',
+  'has_pc_torrent',
+  'has_pt_br_audio',
+  'has_pt_br_subs',
+  'tags',
+  'languages',
+  'rating',
+  'total_votes',
+  'downloads_count',
+  'views_count',
+  'is_featured',
+  'is_trending',
+  'created_at',
+  'platform',
+  'download_links'
+].join(',');
+
 /**
  * Verifica se a conexão com o Supabase está respondendo
  */
@@ -126,10 +157,32 @@ export function mapSupabaseRowToGame(item: any, isSummary = false): Game {
 
 const CATALOG_IDB_NAME = 'vortex_catalog_cache_v1';
 const CATALOG_IDB_STORE = 'catalog';
-const CATALOG_CACHE_KEY = 'slim_games_v2';
-const CATALOG_CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutos
+const CATALOG_CACHE_KEY = 'slim_games_v3';
+const CATALOG_FULL_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 dias antes de refazer snapshot completo
+const CATALOG_DELTA_TTL_MS = 60 * 60 * 1000; // 1 hora para checar apenas jogos novos (delta)
 const gameDetailMemoryCache = new Map<string, { at: number; game: Game }>();
-const DETAIL_CACHE_TTL_MS = 15 * 60 * 1000;
+const DETAIL_CACHE_TTL_MS = 30 * 60 * 1000;
+
+interface CatalogCachePayload {
+  at: number; // Último snapshot completo
+  lastDeltaAt: number; // Última checagem incremental
+  newestCreatedAt: string; // Maior created_at já em cache
+  rows: any[];
+}
+
+function getNewestCreatedAt(rows: any[]): string {
+  let max = '';
+  for (const row of rows) {
+    const val = String(row?.created_at || row?.createdAt || '');
+    if (val && val > max) max = val;
+  }
+  return max;
+}
+
+function isQuotaRestrictedErrorText(msg?: string): boolean {
+  const low = String(msg || '').toLowerCase();
+  return low.includes('exceed_egress_quota') || low.includes('restricted') || low.includes('quota');
+}
 
 function openCatalogIdb(): Promise<IDBDatabase | null> {
   if (typeof window === 'undefined' || !('indexedDB' in window)) return Promise.resolve(null);
@@ -150,7 +203,7 @@ function openCatalogIdb(): Promise<IDBDatabase | null> {
   });
 }
 
-async function readCatalogCache(): Promise<{ at: number; rows: any[] } | null> {
+async function readCatalogCache(): Promise<CatalogCachePayload | null> {
   const db = await openCatalogIdb();
   if (!db) return null;
   return new Promise(resolve => {
@@ -161,7 +214,14 @@ async function readCatalogCache(): Promise<{ at: number; rows: any[] } | null> {
         const val = req.result;
         db.close();
         if (val && typeof val.at === 'number' && Array.isArray(val.rows) && val.rows.length > 0) {
-          resolve(val);
+          resolve({
+            at: val.at,
+            lastDeltaAt: typeof val.lastDeltaAt === 'number' ? val.lastDeltaAt : val.at,
+            newestCreatedAt: typeof val.newestCreatedAt === 'string' && val.newestCreatedAt
+              ? val.newestCreatedAt
+              : getNewestCreatedAt(val.rows),
+            rows: val.rows
+          });
         } else {
           resolve(null);
         }
@@ -177,13 +237,19 @@ async function readCatalogCache(): Promise<{ at: number; rows: any[] } | null> {
   });
 }
 
-async function writeCatalogCache(rows: any[]): Promise<void> {
+async function writeCatalogCache(rows: any[], fullAt = Date.now(), newestOverride?: string): Promise<void> {
   const db = await openCatalogIdb();
   if (!db) return;
+  const payload: CatalogCachePayload = {
+    at: fullAt,
+    lastDeltaAt: Date.now(),
+    newestCreatedAt: newestOverride || getNewestCreatedAt(rows),
+    rows
+  };
   return new Promise(resolve => {
     try {
       const tx = db.transaction(CATALOG_IDB_STORE, 'readwrite');
-      tx.objectStore(CATALOG_IDB_STORE).put({ at: Date.now(), rows }, CATALOG_CACHE_KEY);
+      tx.objectStore(CATALOG_IDB_STORE).put(payload, CATALOG_CACHE_KEY);
       tx.oncomplete = () => {
         db.close();
         resolve();
@@ -222,9 +288,68 @@ export async function clearCatalogCache(): Promise<void> {
   });
 }
 
+function mergeDeltaRows(existingRows: any[], deltaRows: any[]): any[] {
+  if (!deltaRows.length) return existingRows;
+  const byId = new Map<string, any>();
+  for (const row of deltaRows) {
+    if (row?.id) byId.set(String(row.id), row);
+  }
+  for (const row of existingRows) {
+    if (row?.id && !byId.has(String(row.id))) byId.set(String(row.id), row);
+  }
+  return Array.from(byId.values()).sort((a, b) =>
+    String(b?.created_at || '').localeCompare(String(a?.created_at || ''))
+  );
+}
+
+async function fetchDeltaGamesSince(sinceIso: string): Promise<{ rows: any[] | null; quotaRestricted: boolean }> {
+  try {
+    const res = await fetch(`/api/games?since=${encodeURIComponent(sinceIso)}&limit=1000`);
+    const contentType = res.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) return { rows: null, quotaRestricted: false };
+    const json = await res.json().catch(() => null);
+    if (res.status === 429 || res.status === 402 || json?.quotaRestricted || isQuotaRestrictedErrorText(json?.error)) {
+      return { rows: null, quotaRestricted: true };
+    }
+    if (!res.ok || !Array.isArray(json?.games)) return { rows: null, quotaRestricted: false };
+    return { rows: json.games, quotaRestricted: false };
+  } catch {
+    return { rows: null, quotaRestricted: false };
+  }
+}
+
+async function tryLoadStaticSnapshot(): Promise<{ rows: any[]; newestCreatedAt: string } | null> {
+  if (typeof window === 'undefined') return null;
+  const configuredUrl = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_CATALOG_SNAPSHOT_URL) || '';
+  const candidates = configuredUrl ? [configuredUrl, '/catalog-snapshot.json'] : ['/catalog-snapshot.json'];
+  for (const url of candidates) {
+    try {
+      const res = await fetch(url);
+      const contentType = res.headers.get('content-type') || '';
+      if (!res.ok || !contentType.includes('application/json')) continue;
+      const json = await res.json();
+      const rows = Array.isArray(json?.games) ? json.games : (Array.isArray(json) ? json : null);
+      if (rows && rows.length > 0) {
+        return {
+          rows,
+          newestCreatedAt: typeof json?.newestCreatedAt === 'string' && json.newestCreatedAt
+            ? json.newestCreatedAt
+            : getNewestCreatedAt(rows)
+        };
+      }
+    } catch {
+      // Snapshot estático opcional ausente — segue para /api/games
+    }
+  }
+  return null;
+}
+
 /**
- * Busca catálogo de jogos priorizando cache local IndexedDB (30 min) e depois
- * o endpoint compacto cacheado na CDN (/api/games, 3000 jogos por requisição).
+ * Carregamento em 3 camadas para zerar/minimizar consumo na Vercel e no Supabase:
+ * 0) IndexedDB (cache completo de 7 dias + sincronização incremental delta a cada 1 hora)
+ * 1) Snapshot estático em CDN (VITE_CATALOG_SNAPSHOT_URL ou /catalog-snapshot.json — 0 funções Vercel)
+ * 2) /api/games compactado (cache Edge 24h + 7d SWR, aborta sem insistir se houver limite de cota)
+ * 3) Fallback direto enxuto no Supabase (apenas se não houver bloqueio de cota)
  */
 export async function fetchGamesFromSupabase(
   onFirstBatch?: (firstGames: Game[]) => void
@@ -232,30 +357,72 @@ export async function fetchGamesFromSupabase(
   const mapBatch = (rows: any[]) =>
     rows.filter(item => !isBlockedSourceGame(item)).map(item => mapSupabaseRowToGame(item, true));
 
-  // 0. Tenta cache local IndexedDB para evitar requisições repetidas à Vercel/Supabase
+  let cached: CatalogCachePayload | null = null;
+  let quotaRestricted = false;
+
+  // 0. Cache local IndexedDB (7 dias) + Delta Sync (1 hora)
   if (typeof window !== 'undefined') {
-    const cached = await readCatalogCache();
+    cached = await readCatalogCache();
     if (cached && cached.rows.length > 0) {
+      const now = Date.now();
       const mappedCached = mapBatch(cached.rows);
-      if (Date.now() - cached.at < CATALOG_CACHE_TTL_MS) {
+      const fullFresh = now - cached.at < CATALOG_FULL_TTL_MS;
+      const deltaFresh = now - cached.lastDeltaAt < CATALOG_DELTA_TTL_MS;
+
+      if (fullFresh && deltaFresh) {
         return mappedCached;
       }
-      // Cache expirado: renderiza imediatamente o snapshot anterior enquanto revalida
+
+      // Renderiza instantaneamente o cache local enquanto verifica apenas novos lançamentos
       if (onFirstBatch && mappedCached.length > 0) {
         onFirstBatch(mappedCached);
+      }
+
+      if (fullFresh && cached.newestCreatedAt) {
+        const delta = await fetchDeltaGamesSince(cached.newestCreatedAt);
+        if (delta.quotaRestricted) {
+          return mappedCached;
+        }
+        if (delta.rows !== null) {
+          const merged = delta.rows.length > 0 ? mergeDeltaRows(cached.rows, delta.rows) : cached.rows;
+          writeCatalogCache(merged, cached.at).catch(() => undefined);
+          return mapBatch(merged);
+        }
+        return mappedCached;
       }
     }
   }
 
-  // 1. Tenta endpoint cacheado /api/games (Vercel CDN + Vite middleware, lotes de 2000)
+  // 1. Snapshot estático opcional (0 invocações serverless na Vercel + 0 egress por visitante no Supabase)
+  if (typeof window !== 'undefined') {
+    const snap = await tryLoadStaticSnapshot();
+    if (snap && snap.rows.length > 0) {
+      let mergedRows = snap.rows;
+      if (snap.newestCreatedAt) {
+        const delta = await fetchDeltaGamesSince(snap.newestCreatedAt);
+        if (delta.rows && delta.rows.length > 0) {
+          mergedRows = mergeDeltaRows(snap.rows, delta.rows);
+        }
+      }
+      writeCatalogCache(mergedRows, Date.now()).catch(() => undefined);
+      return mapBatch(mergedRows);
+    }
+  }
+
+  // 2. Endpoint cacheado /api/games (Edge CDN 24h + 7d SWR, lotes de 2000)
   if (typeof window !== 'undefined') {
     try {
       const pageSize = 2000;
       const fetchApiPage = async (offset: number, withCount = false) => {
         const res = await fetch(`/api/games?offset=${offset}&limit=${pageSize}${withCount ? '&withCount=1' : ''}`);
         const contentType = res.headers.get('content-type') || '';
-        if (!res.ok || !contentType.includes('application/json')) return null;
-        const json = await res.json();
+        if (!contentType.includes('application/json')) return null;
+        const json = await res.json().catch(() => null);
+        if (res.status === 429 || res.status === 402 || json?.quotaRestricted || isQuotaRestrictedErrorText(json?.error)) {
+          quotaRestricted = true;
+          return null;
+        }
+        if (!res.ok) return null;
         const rows = Array.isArray(json?.games) ? json.games : null;
         if (!rows) return null;
         return {
@@ -266,6 +433,10 @@ export async function fetchGamesFromSupabase(
       };
 
       const firstPage = await fetchApiPage(0, true);
+      if (quotaRestricted) {
+        return cached ? mapBatch(cached.rows) : null;
+      }
+
       if (firstPage && firstPage.rows.length > 0) {
         const firstMapped = mapBatch(firstPage.rows);
         if (onFirstBatch && firstMapped.length > 0) {
@@ -309,15 +480,19 @@ export async function fetchGamesFromSupabase(
           }
         }
 
-        writeCatalogCache(allSlimRows).catch(() => undefined);
+        writeCatalogCache(allSlimRows, Date.now()).catch(() => undefined);
         return mapBatch(allSlimRows);
       }
     } catch {
-      // Continua para o fallback direto do Supabase
+      // Continua para o fallback enxuto se não houver bloqueio de cota
     }
   }
 
-  // 2. Fallback direto ao Supabase caso /api/games esteja indisponível
+  if (quotaRestricted) {
+    return cached ? mapBatch(cached.rows) : null;
+  }
+
+  // 3. Fallback direto ENXUTO ao Supabase (nunca usa select('*') no catálogo inteiro)
   try {
     const pageSize = 1000;
     let allRows: any[] = [];
@@ -326,13 +501,13 @@ export async function fetchGamesFromSupabase(
     while (true) {
       const { data, error } = await supabase
         .from('games')
-        .select('*')
+        .select(SLIM_FALLBACK_COLUMNS)
         .order('created_at', { ascending: false })
         .range(from, from + pageSize - 1);
 
       if (error) {
         console.warn('Erro ao buscar jogos do Supabase:', error.message);
-        if (allRows.length === 0) return null;
+        if (allRows.length === 0) return cached ? mapBatch(cached.rows) : null;
         break;
       }
 
@@ -343,15 +518,14 @@ export async function fetchGamesFromSupabase(
     }
 
     if (allRows.length === 0) {
-      return null;
+      return cached ? mapBatch(cached.rows) : null;
     }
 
-    return allRows
-      .filter(item => !isBlockedSourceGame(item))
-      .map(item => mapSupabaseRowToGame(item, false));
+    writeCatalogCache(allRows, Date.now()).catch(() => undefined);
+    return mapBatch(allRows);
   } catch (err) {
     console.warn('Exceção ao buscar do Supabase:', err);
-    return null;
+    return cached ? mapBatch(cached.rows) : null;
   }
 }
 
@@ -559,15 +733,32 @@ function mapSupabaseComment(item: any, likedIds?: Set<string>): Comment {
 }
 
 /**
- * Busca todos os comentários reais salvos no Supabase
+ * Busca os comentários mais recentes reais salvos no Supabase com cache de 10 min
  */
+const COMMENTS_CACHE_KEY = 'vortex_comments_remote_cache_v1';
+const COMMENTS_CACHE_TTL_MS = 10 * 60 * 1000;
+
 export async function fetchCommentsFromSupabase(likedIds?: Set<string>): Promise<Comment[] | null> {
+  if (typeof window !== 'undefined') {
+    try {
+      const raw = sessionStorage.getItem(COMMENTS_CACHE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed.at === 'number' && Array.isArray(parsed.rows) && Date.now() - parsed.at < COMMENTS_CACHE_TTL_MS) {
+          return parsed.rows.map((row: any) => mapSupabaseComment(row, likedIds));
+        }
+      }
+    } catch {
+      // ignora erro de leitura do sessionStorage
+    }
+  }
+
   try {
     const { data, error } = await supabase
       .from('comments')
-      .select('*')
+      .select('id,game_id,author_name,author_avatar,author_role,content,rating,created_at,likes,verified_download,replies')
       .order('created_at', { ascending: false })
-      .limit(1000);
+      .limit(150);
 
     if (error) {
       console.warn('Erro ao buscar comentários do Supabase:', error.message);
@@ -579,14 +770,22 @@ export async function fetchCommentsFromSupabase(likedIds?: Set<string>): Promise
       '0e2ff912-e218-4f73-a622-58de789cae62'
     ]);
 
-    return (data || [])
-      .filter((row: any) =>
-        !ignoredTestIds.has(String(row.id)) &&
-        row.author_name !== '__test_verify__' &&
-        row.author_name !== 'Teste_Verificacao' &&
-        row.author_role !== 'retro_score'
-      )
-      .map((row: any) => mapSupabaseComment(row, likedIds));
+    const cleanedRows = (data || []).filter((row: any) =>
+      !ignoredTestIds.has(String(row.id)) &&
+      row.author_name !== '__test_verify__' &&
+      row.author_name !== 'Teste_Verificacao' &&
+      row.author_role !== 'retro_score'
+    );
+
+    if (typeof window !== 'undefined') {
+      try {
+        sessionStorage.setItem(COMMENTS_CACHE_KEY, JSON.stringify({ at: Date.now(), rows: cleanedRows }));
+      } catch {
+        // ignora quota cheia
+      }
+    }
+
+    return cleanedRows.map((row: any) => mapSupabaseComment(row, likedIds));
   } catch (err) {
     console.warn('Exceção ao buscar comentários do Supabase:', err);
     return null;
