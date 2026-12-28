@@ -785,19 +785,23 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     g.__vortexUpcomingCache &&
     Date.now() - g.__vortexUpcomingCache.at < CACHE_TTL_MS
   ) {
-    res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400');
+    res.setHeader('Cache-Control', 'public, max-age=1800, s-maxage=7200, stale-while-revalidate=86400');
+    res.setHeader('CDN-Cache-Control', 'public, s-maxage=7200, stale-while-revalidate=86400');
     return res.status(200).json(g.__vortexUpcomingCache.payload);
   }
 
   try {
     const payload = await buildUpcomingReleases();
     g.__vortexUpcomingCache = { at: Date.now(), payload };
-    res.setHeader(
-      'Cache-Control',
-      forceRefresh ? 'no-store' : 'public, s-maxage=3600, stale-while-revalidate=86400'
-    );
+    if (forceRefresh) {
+      res.setHeader('Cache-Control', 'no-store');
+    } else {
+      res.setHeader('Cache-Control', 'public, max-age=1800, s-maxage=7200, stale-while-revalidate=86400');
+      res.setHeader('CDN-Cache-Control', 'public, s-maxage=7200, stale-while-revalidate=86400');
+    }
     return res.status(200).json(payload);
   } catch (err: any) {
+    res.setHeader('Cache-Control', 'no-store');
     return res.status(500).json({
       error: err?.message || 'Erro ao carregar calendário de lançamentos.'
     });

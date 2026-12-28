@@ -96,14 +96,7 @@ export const ReleaseCalendarSection: React.FC = () => {
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [isExpanded, setIsExpanded] = useState<boolean>(() => {
-    try {
-      const saved = localStorage.getItem('vortex_release_calendar_expanded');
-      return saved === null ? true : saved === 'true';
-    } catch {
-      return true;
-    }
-  });
+  const [isExpanded, setIsExpanded] = useState<boolean>(false);
 
   const [activeTab, setActiveTab] = useState<CalendarTab>('dated');
   const [platformFilter, setPlatformFilter] = useState<PlatformFilter>('all');
@@ -152,17 +145,18 @@ export const ReleaseCalendarSection: React.FC = () => {
     const timer = setInterval(() => {
       loadReleases(false);
     }, 60 * 60 * 1000);
-    return () => clearInterval(timer);
+
+    const handleOpenCalendar = () => setIsExpanded(true);
+    window.addEventListener('vortex:open-release-calendar', handleOpenCalendar);
+
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('vortex:open-release-calendar', handleOpenCalendar);
+    };
   }, []);
 
   const toggleExpanded = () => {
-    setIsExpanded(prev => {
-      const next = !prev;
-      try {
-        localStorage.setItem('vortex_release_calendar_expanded', String(next));
-      } catch {}
-      return next;
-    });
+    setIsExpanded(prev => !prev);
   };
 
   // Apply platform + search filter across all items
@@ -319,8 +313,12 @@ export const ReleaseCalendarSection: React.FC = () => {
       aria-label="Calendário de Lançamentos"
       className="w-full mb-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/95 overflow-hidden transition-colors"
     >
-      {/* Top Header Bar */}
-      <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+      {/* Top Header Bar (always starts closed; opens only via the "Abrir Calendário" button) */}
+      <div
+        className={`px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 transition-colors ${
+          isExpanded ? 'border-b border-slate-200 dark:border-slate-800' : ''
+        }`}
+      >
         <div className="flex items-center gap-3 min-w-0">
           <div className="w-9 h-9 rounded-lg bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 flex items-center justify-center shrink-0">
             <Calendar className="w-5 h-5" />
@@ -348,24 +346,31 @@ export const ReleaseCalendarSection: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => loadReleases(true)}
-            disabled={refreshing || loading}
-            className="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-50"
-            title="Sincronizar calendário agora"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-            <span>{refreshing ? 'Atualizando...' : 'Atualizar'}</span>
-          </button>
+          {isExpanded && (
+            <button
+              type="button"
+              onClick={() => loadReleases(true)}
+              disabled={refreshing || loading}
+              className="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-50"
+              title="Sincronizar calendário agora"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+              <span>{refreshing ? 'Atualizando...' : 'Atualizar'}</span>
+            </button>
+          )}
 
           <button
             type="button"
             onClick={toggleExpanded}
-            className="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer flex items-center gap-1 whitespace-nowrap shrink-0"
+            aria-expanded={isExpanded}
+            className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+              isExpanded
+                ? 'text-slate-700 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700'
+                : 'bg-cyan-500 hover:bg-cyan-400 text-slate-950 shadow-sm shadow-cyan-500/20'
+            }`}
           >
             {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-            <span>{isExpanded ? 'Recolher' : 'Abrir Calendário'}</span>
+            <span>{isExpanded ? 'Fechar Calendário' : 'Abrir Calendário'}</span>
           </button>
         </div>
       </div>

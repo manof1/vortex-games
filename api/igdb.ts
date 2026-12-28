@@ -114,8 +114,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       };
     });
 
+    res.setHeader('Cache-Control', 'public, max-age=1800, s-maxage=86400, stale-while-revalidate=604800');
+    res.setHeader('CDN-Cache-Control', 'public, s-maxage=86400, stale-while-revalidate=604800');
     return res.status(200).json(formatted);
   } catch (error: any) {
+    res.setHeader('Cache-Control', 'no-store');
     console.error('Erro na rota IGDB:', error);
     return res.status(500).json({ error: error.message || 'Erro interno no servidor' });
   }

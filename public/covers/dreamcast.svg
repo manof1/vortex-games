@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 900" width="600" height="900">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#18181b"/>
+      <stop offset="60%" stop-color="#27272a"/>
+      <stop offset="100%" stop-color="#09090b"/>
+    </linearGradient>
+    <linearGradient id="orange" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#f97316"/>
+      <stop offset="100%" stop-color="#ea580c"/>
+    </linearGradient>
+  </defs>
+  <rect width="600" height="900" fill="url(#bg)"/>
+  <rect x="0" y="0" width="600" height="84" fill="#09090b"/>
+  <rect x="0" y="84" width="600" height="5" fill="url(#orange)"/>
+  <text x="42" y="54" fill="#f4f4f5" font-family="system-ui, -apple-system, sans-serif" font-size="30" font-weight="900" letter-spacing="3">DREAMCAST</text>
+  <circle cx="300" cy="430" r="140" fill="none" stroke="#f97316" stroke-width="10" stroke-dasharray="280 80"/>
+  <circle cx="300" cy="430" r="95" fill="none" stroke="#fb923c" stroke-opacity="0.7" stroke-width="8" stroke-dasharray="190 70"/>
+  <circle cx="300" cy="430" r="50" fill="none" stroke="#fdba74" stroke-opacity="0.6" stroke-width="6"/>
+  <circle cx="300" cy="430" r="14" fill="#f97316"/>
+  <text x="300" y="625" text-anchor="middle" fill="#f4f4f5" font-family="system-ui, -apple-system, sans-serif" font-size="25" font-weight="800" letter-spacing="2">SEGA DREAMCAST</text>
+  <text x="300" y="662" text-anchor="middle" fill="#fb923c" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="700" letter-spacing="3">SELFBOOT • ARCHIVE EDITION</text>
+  <rect x="165" y="790" width="270" height="36" rx="6" fill="#09090b" stroke="#3f3f46"/>
+  <text x="300" y="814" text-anchor="middle" fill="#f97316" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="700" letter-spacing="2">RETRO VAULT PRESERVATION</text>
+</svg>

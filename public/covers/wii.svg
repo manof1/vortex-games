@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 900" width="600" height="900">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f1f5f9"/>
+      <stop offset="65%" stop-color="#e2e8f0"/>
+      <stop offset="100%" stop-color="#cbd5e1"/>
+    </linearGradient>
+    <linearGradient id="cyan" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#0ea5e9"/>
+      <stop offset="100%" stop-color="#0284c7"/>
+    </linearGradient>
+  </defs>
+  <rect width="600" height="900" fill="url(#bg)"/>
+  <rect x="0" y="0" width="600" height="86" fill="#ffffff"/>
+  <rect x="0" y="86" width="600" height="6" fill="url(#cyan)"/>
+  <text x="42" y="57" fill="#334155" font-family="system-ui, -apple-system, sans-serif" font-size="34" font-weight="900" letter-spacing="2">Wii</text>
+  <text x="116" y="55" fill="#0284c7" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="700" letter-spacing="2">WIIWARE ARCHIVE</text>
+  <rect x="210" y="290" width="180" height="240" rx="22" fill="#ffffff" stroke="#0ea5e9" stroke-width="3"/>
+  <rect x="242" y="325" width="116" height="12" rx="6" fill="#0ea5e9" opacity="0.85"/>
+  <circle cx="300" cy="430" r="34" fill="#f8fafc" stroke="#94a3b8" stroke-width="2"/>
+  <circle cx="300" cy="430" r="10" fill="#0284c7"/>
+  <text x="300" y="605" text-anchor="middle" fill="#0f172a" font-family="system-ui, -apple-system, sans-serif" font-size="25" font-weight="800" letter-spacing="2">NINTENDO WII</text>
+  <text x="300" y="642" text-anchor="middle" fill="#0369a1" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="700" letter-spacing="3">WIIWARE &amp; VIRTUAL CONSOLE</text>
+  <rect x="165" y="790" width="270" height="36" rx="6" fill="#ffffff" stroke="#94a3b8"/>
+  <text x="300" y="814" text-anchor="middle" fill="#0284c7" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="700" letter-spacing="2">INTERNET ARCHIVE EDITION</text>
+</svg>

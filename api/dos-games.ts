@@ -405,7 +405,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const html = await upstream.text();
       const items = parseCatalogCards(html);
 
-      res.setHeader('Cache-Control', 'public, s-maxage=1800, stale-while-revalidate=3600');
+      res.setHeader('Cache-Control', 'public, max-age=600, s-maxage=3600, stale-while-revalidate=86400');
+      res.setHeader('CDN-Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400');
       return res.status(200).json({
         items,
         page,
@@ -505,7 +506,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         ratingValue: ldGame?.aggregateRating?.ratingValue ? Number(ldGame.aggregateRating.ratingValue) : null
       };
 
-      res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400');
+      res.setHeader('Cache-Control', 'public, max-age=1800, s-maxage=7200, stale-while-revalidate=86400');
+      res.setHeader('CDN-Cache-Control', 'public, s-maxage=7200, stale-while-revalidate=86400');
       return res.status(200).json({ game: detail });
     } catch (err: any) {
       return res.status(500).json({ error: err?.message || 'Falha ao carregar detalhes do jogo MS-DOS' });
@@ -563,7 +565,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const runtimeKind = runtimeKindMatch?.[1] || 'dosbox';
       const backend = backendMatch?.[1] || 'dosboxX';
 
-      res.setHeader('Cache-Control', 'public, s-maxage=1800, stale-while-revalidate=3600');
+      res.setHeader('Cache-Control', 'public, max-age=600, s-maxage=3600, stale-while-revalidate=86400');
+      res.setHeader('CDN-Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400');
 
       if (jsdosPath) {
         return res.status(200).json({
@@ -618,14 +621,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       });
 
       if (!controlsRes.ok) {
-        res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400');
+        res.setHeader('Cache-Control', 'public, max-age=1800, s-maxage=7200, stale-while-revalidate=86400');
+        res.setHeader('CDN-Cache-Control', 'public, s-maxage=7200, stale-while-revalidate=86400');
         return res.status(200).json({});
       }
 
       const data = await controlsRes.json().catch(() => ({}));
-      res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400');
+      res.setHeader('Cache-Control', 'public, max-age=1800, s-maxage=7200, stale-while-revalidate=86400');
+      res.setHeader('CDN-Cache-Control', 'public, s-maxage=7200, stale-while-revalidate=86400');
       return res.status(200).json(data || {});
     } catch {
+      res.setHeader('Cache-Control', 'no-store');
       return res.status(200).json({});
     }
   }
@@ -660,7 +666,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       confText = confText.replace(/https:\/\/dos\.games\/sockdrive\//g, sockdriveProxyPrefix);
 
       res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-      res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400');
+      res.setHeader('Cache-Control', 'public, max-age=1800, s-maxage=7200, stale-while-revalidate=86400');
+      res.setHeader('CDN-Cache-Control', 'public, s-maxage=7200, stale-while-revalidate=86400');
       res.status(200);
       if (typeof res.send === 'function') {
         return res.send(confText);
@@ -781,7 +788,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (contentRange) {
         res.setHeader('Content-Range', contentRange);
       }
-      res.setHeader('Cache-Control', 'public, s-maxage=86400, stale-while-revalidate=604800');
+      res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=604800, stale-while-revalidate=604800');
+      res.setHeader('CDN-Cache-Control', 'public, s-maxage=604800, stale-while-revalidate=604800');
 
       if (req.method === 'HEAD') {
         return res.status(upstream.status).end();
@@ -866,7 +874,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         res.setHeader('Content-Disposition', `attachment; filename="${slug}-msdos.zip"`);
       }
       res.setHeader('X-Content-Type-Options', 'nosniff');
-      res.setHeader('Cache-Control', 'public, s-maxage=86400, stale-while-revalidate=604800');
+      res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=604800, stale-while-revalidate=604800');
+      res.setHeader('CDN-Cache-Control', 'public, s-maxage=604800, stale-while-revalidate=604800');
       if (contentLengthHeader) {
         res.setHeader('Content-Length', contentLengthHeader);
       }

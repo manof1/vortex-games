@@ -29,10 +29,13 @@ const MSDOS_KEY_PATHS = new Set([
   'api/games.ts',
   'api/upcoming-releases.ts',
   'api/sitemap.ts',
+  'api/igdb.ts',
+  'api/nexus.ts',
   'scripts/sync-daily-backfill.js',
   'scripts/sync-dos-games.js',
   'scripts/sync-igruha.js',
   'scripts/sync-repacklab.js',
+  'scripts/export-catalog-snapshot.js',
   'scripts/create-zip.py',
   'src/services/dosGamesService.ts',
   'src/services/retroPlayerService.ts',
@@ -70,6 +73,7 @@ const MSDOS_KEY_PATHS = new Set([
   'src/components/PkgTestLabModal.tsx',
   'src/components/GitHubUpdateTab.tsx',
   'src/components/UserMenuModal.tsx',
+  'src/components/UserLibraryView.tsx',
   'src/components/ConsoleAutomationHubTab.tsx',
   'src/components/SourceScannerModal.tsx',
   'src/components/ReleaseCalendarSection.tsx',
@@ -87,7 +91,11 @@ const MSDOS_KEY_PATHS = new Set([
   'vercel.json',
   'package.json',
   'vite.config.ts',
-  'index.html'
+  'index.html',
+  'public/covers/psp.svg',
+  'public/covers/psvita.svg',
+  'public/covers/wii.svg',
+  'public/covers/dreamcast.svg'
 ]);
 
 type FolderFilter = 'all' | 'msdos' | 'api' | 'components' | 'services_data' | 'root_scripts';

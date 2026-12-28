@@ -21,6 +21,7 @@ const BOT_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) VortexGamesBot/1.0';
 const OLD_GAMES_PER_SITE_PER_DAY = 10;
 const CONSOLE_OLD_GAMES_PER_SITE_PER_DAY = 100;
 const BACKFILL_DEADLINE_ISO = '2026-12-31T23:59:59.999Z';
+const EXTENDED_CONSOLE_BACKFILL_DEADLINE_ISO = '2027-02-01T23:59:59.999Z';
 
 function decodeHtml(html: string): string {
   if (!html) return '';
@@ -258,13 +259,24 @@ function parseFitGirlPost(post: any) {
   };
 }
 
-function parseDodiPost(post: any) {
+async function parseDodiPost(post: any) {
   const rawTitle = decodeHtml(post.title?.rendered || '');
   if (!rawTitle) return null;
 
   const content = decodeHtml(post.content?.rendered || '');
   const lowTitle = rawTitle.toLowerCase();
-  if (lowTitle.includes('giveaway') || lowTitle.includes('discord') || lowTitle.includes('donate')) return null;
+  if (
+    lowTitle.includes('giveaway') ||
+    lowTitle.includes('discord') ||
+    lowTitle.includes('donate') ||
+    lowTitle.includes('farewell') ||
+    lowTitle.includes('backup site') ||
+    lowTitle.includes('closed for good') ||
+    lowTitle.includes('new repack team') ||
+    lowTitle.includes('important message')
+  ) {
+    return null;
+  }
 
   const hasDownloadIndicator = /href="https?:\/\/[^"]+"/.test(content) && (
     lowTitle.includes('repack') ||
@@ -282,8 +294,10 @@ function parseDodiPost(post: any) {
     .replace(/\[DODI[\s\S]*\]/i, '')
     .trim();
   if (!cleanTitle) cleanTitle = rawTitle.replace(/^\d+[\s-]+/, '').trim();
+  if (!cleanTitle || cleanTitle.length < 2) return null;
 
   const slug = makeSlug(cleanTitle);
+  if (!slug || slug === 'game') return null;
   const id = `dodi-${slug.slice(0, 45)}`;
 
   const sizeMatch = rawTitle.match(/From\s+([\d.,]+\s*[MG]B)/i) ||
@@ -291,11 +305,18 @@ function parseDodiPost(post: any) {
     content.match(/([\d.,]+\s*GB)/i);
   const repackSize = sizeMatch ? sizeMatch[1] : '38.0 GB';
 
-  const imgMatch = content.match(/src="([^">]+\.(?:jpg|png|jpeg|webp))"/i);
-  const coverUrl = imgMatch ? imgMatch[1] : 'https://images.unsplash.com/photo-1550745165-9bc0b252726f?auto=format&fit=crop&w=800&q=80';
-  const allImgs = [...content.matchAll(/src="([^">]+\.(?:jpg|png|jpeg|webp))"/gi)]
-    .map(m => m[1])
-    .filter(u => !u.includes('emoji') && !u.includes('dodi-repacks.site/wp-content'));
+  const wpFeatured = post?._embedded?.['wp:featuredmedia']?.[0]?.source_url || '';
+  const allImgs = [
+    ...[wpFeatured].filter(Boolean),
+    ...[...content.matchAll(/(?:data-lazy-src|data-src|src)="([^">]+\.(?:jpg|png|jpeg|webp))"/gi)].map(m => m[1])
+  ].filter((u, idx, arr) =>
+    u.startsWith('http') &&
+    !u.startsWith('data:') &&
+    !u.includes('emoji') &&
+    !u.includes('dodi-repacks.site/wp-content/themes') &&
+    arr.indexOf(u) === idx
+  );
+  const coverUrl = allImgs[0] || (await lookupSteamCover(cleanTitle)) || DEFAULT_CONSOLE_COVER;
   const screenshots = allImgs.length > 1 ? allImgs.slice(1, 6) : [coverUrl];
 
   const ytMatch = content.match(/(?:youtube\.com\/(?:embed\/|watch\?v=)|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
@@ -574,7 +595,7 @@ async function syncSiteNewPlusDailyBackfill(params: {
   apiBase: string;
   extraQuery?: string;
   useEmbed: boolean;
-  parser: (post: any) => any | null;
+  parser: (post: any) => Promise<any | null> | any | null;
   existingIds: Set<string>;
   existingSlugs: Set<string>;
   oldestCursorIso: string | null;
@@ -626,7 +647,7 @@ async function syncSiteNewPlusDailyBackfill(params: {
             break;
           }
         }
-        const parsed = parser(post);
+        const parsed = await parser(post);
         if (!parsed) continue;
         if (existingIds.has(parsed.id)) {
           hitExisting = true;
@@ -673,7 +694,7 @@ async function syncSiteNewPlusDailyBackfill(params: {
             oldestInBatch = postIso;
           }
           if (oldAdded >= oldLimit) continue;
-          const parsed = parser(post);
+          const parsed = await parser(post);
           if (!parsed) continue;
           if (existingIds.has(parsed.id)) continue;
 
@@ -3098,12 +3119,22 @@ function formatConsoleBytes(rawBytes: any): string {
   return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
+function getPlatformFallbackCover(platform: string, fallbackUrl: string = DEFAULT_CONSOLE_COVER): string {
+  const low = String(platform || '').toLowerCase();
+  if (low.includes('vita')) return '/covers/psvita.svg';
+  if (low.includes('psp')) return '/covers/psp.svg';
+  if (low === 'wii' || low.includes('wiiware')) return '/covers/wii.svg';
+  if (low.includes('dreamcast')) return '/covers/dreamcast.svg';
+  return fallbackUrl;
+}
+
 function cleanConsoleGameTitle(raw: string): string {
   const baseName = String(raw || '').split(/[\\/]/).pop() || String(raw || '');
   return decodeHtml(baseName)
     .replace(/[®™©]/g, '')
     .replace(/\.(?:7z|zip|rar|chd|iso|rvz|cso|cdi|wad|cia|nsp|xci|nsz|bin|cue)$/i, '')
-    .replace(/\s*\((?:USA|Europe|Japan|World|Germany|France|Italy|Spain|Netherlands|Sweden|Denmark|Norway|Finland|Australia|Korea|Brazil|Asia|Rev\s*\d+|En(?:,[A-Za-z-]+)*|(?:CD|Disc|Disk)\s*\d+(?:\s*of\s*\d+)?|v\d+[^)]*|Proto|Beta|Demo|Promo|Sample|Unl|NTSC-U|NTSC-J|PAL|WiiWare|Virtual Console|DLC|Digital Download|Full Game|Rip|PSN|PS1|PS2|PS3|PSP|Vita|3DS|Switch|Selfboot|Echelon|Kalisto)\)/gi, '')
+    .replace(/(?:usangvirtualconsole|europengvirtualconsole|japanngvirtualconsole|ngvirtualconsole|virtualconsole)$/i, '')
+    .replace(/\s*\([^)]*(?:USA|Europe|Japan|World|Germany|France|Italy|Spain|Netherlands|Sweden|Denmark|Norway|Finland|Australia|Korea|Brazil|Asia|Rev\s*\d+|En(?:,[A-Za-z-]+)*|(?:CD|Disc|Disk)\s*\d+(?:\s*of\s*\d+)?|v\d+[^)]*|Proto|Beta|Demo|Promo|Sample|Unl|NTSC-U|NTSC-J|PAL|WiiWare|Virtual Console|DLC|Digital Download|Full Game|Rip|PSN|PS1|PS2 Classic|PS2|PS3|PSP|Vita|3DS|Switch|Selfboot|Echelon|Kalisto|Disney Classic Games|Mega Drive Mini|SGB Enhanced|Final Cut|Minis|PC Engine|TurboGrafx-16|NeoGeo Station|Split-Screen Co-Op|3\.61\+)[^)]*\)/gi, '')
     .replace(/\s*\[[^\]]+\]/g, '')
     .replace(/\s+(?:Switch|NSP|XCI|NSZ)\s+(?:Free\s+Download|NSP\s+Free\s+Download)$/i, '')
     .replace(/\s+Free\s+Download$/i, '')
@@ -3231,9 +3262,57 @@ function getLibRetroTreeIndex(libretroRepo: string): Promise<Array<{ name: strin
   return promise;
 }
 
-async function lookupLibRetroFuzzyCover(cleanTitle: string, libretroRepo?: string): Promise<string | null> {
-  if (!libretroRepo || !cleanTitle) return null;
-  const entries = await getLibRetroTreeIndex(libretroRepo);
+const libretroFolderIndexCache = new Map<string, Promise<Array<{ name: string; baseNorm: string; tokens: string[]; regionScore: number }>>>();
+
+function getLibRetroFolderIndex(libretroRepo: string, folder: 'Named_Boxarts' | 'Named_Titles' | 'Named_Snaps'): Promise<Array<{ name: string; baseNorm: string; tokens: string[]; regionScore: number }>> {
+  const key = `${libretroRepo}::${folder}`;
+  const existing = libretroFolderIndexCache.get(key) || (folder === 'Named_Boxarts' ? libretroTreeIndexCache.get(libretroRepo) : undefined);
+  if (existing) return existing;
+
+  const promise = (async () => {
+    try {
+      const rootRes = await fetch(`https://api.github.com/repos/libretro-thumbnails/${libretroRepo}/git/trees/master`, {
+        headers: { 'User-Agent': 'VortexGames-BoxArt/1.0', Accept: 'application/vnd.github+json' },
+        signal: AbortSignal.timeout(9000)
+      });
+      if (!rootRes.ok) return [];
+      const rootJson: any = await rootRes.json();
+      const targetNode = (rootJson?.tree || []).find((n: any) => n?.path === folder && n?.sha);
+      if (!targetNode?.sha) return [];
+
+      const treeRes = await fetch(`https://api.github.com/repos/libretro-thumbnails/${libretroRepo}/git/trees/${targetNode.sha}`, {
+        headers: { 'User-Agent': 'VortexGames-BoxArt/1.0', Accept: 'application/vnd.github+json' },
+        signal: AbortSignal.timeout(12000)
+      });
+      if (!treeRes.ok) return [];
+      const treeJson: any = await treeRes.json();
+      return (treeJson?.tree || [])
+        .filter((f: any) => typeof f?.path === 'string' && /\.png$/i.test(f.path) && !/\b(?:Demo|Sampler|Taikenban|Trial Edition)\b/i.test(f.path))
+        .map((f: any) => {
+          const base = f.path.replace(/\.png$/i, '').replace(/\([^)]*\)/g, ' ').replace(/\[[^\]]*\]/g, ' ');
+          return {
+            name: f.path,
+            baseNorm: normalizeCoverMatchText(base),
+            tokens: tokenizeCoverTitle(base),
+            regionScore: getLibRetroRegionScore(f.path)
+          };
+        });
+    } catch {
+      return [];
+    }
+  })();
+
+  libretroFolderIndexCache.set(key, promise);
+  if (folder === 'Named_Boxarts') libretroTreeIndexCache.set(libretroRepo, promise);
+  return promise;
+}
+
+async function lookupLibRetroInRepoFolder(
+  cleanTitle: string,
+  libretroRepo: string,
+  folder: 'Named_Boxarts' | 'Named_Titles' | 'Named_Snaps'
+): Promise<string | null> {
+  const entries = await getLibRetroFolderIndex(libretroRepo, folder);
   if (entries.length > 0) {
     let best: { name: string; score: number } | null = null;
     for (const item of entries) {
@@ -3245,7 +3324,31 @@ async function lookupLibRetroFuzzyCover(cleanTitle: string, libretroRepo?: strin
       }
     }
     if (best) {
-      return `https://raw.githubusercontent.com/libretro-thumbnails/${libretroRepo}/master/Named_Boxarts/${encodeURIComponent(best.name)}`;
+      return `https://raw.githubusercontent.com/libretro-thumbnails/${libretroRepo}/master/${folder}/${encodeURIComponent(best.name)}`;
+    }
+  }
+  return null;
+}
+
+async function lookupLibRetroFuzzyCover(cleanTitle: string, libretroRepo?: string, rawTitle?: string): Promise<string | null> {
+  if (!libretroRepo || !cleanTitle) return null;
+
+  const candidateRepos = [libretroRepo];
+  const rawLow = String(rawTitle || '').toLowerCase();
+  if (rawLow.includes('ps2 classic') && !candidateRepos.includes('Sony_-_PlayStation_2')) {
+    candidateRepos.push('Sony_-_PlayStation_2');
+  }
+  if ((rawLow.includes('pc engine') || rawLow.includes('turbografx')) && !candidateRepos.includes('NEC_-_PC_Engine_-_TurboGrafx_16')) {
+    candidateRepos.push('NEC_-_PC_Engine_-_TurboGrafx_16');
+  }
+  if ((rawLow.includes('neogeo') || rawLow.includes('virtualconsole') || rawLow.includes('ng')) && !candidateRepos.includes('SNK_-_Neo_Geo')) {
+    candidateRepos.push('SNK_-_Neo_Geo');
+  }
+
+  for (const repo of candidateRepos) {
+    for (const folder of ['Named_Boxarts', 'Named_Titles', 'Named_Snaps'] as const) {
+      const found = await lookupLibRetroInRepoFolder(cleanTitle, repo, folder);
+      if (found) return found;
     }
   }
 
@@ -3404,17 +3507,18 @@ async function resolveConsoleBoxArt(
   title: string,
   platform: string,
   libretroRepo?: string,
-  fallbackUrl: string = DEFAULT_CONSOLE_COVER
+  fallbackUrl?: string
 ): Promise<string> {
+  const effectiveFallback = fallbackUrl || getPlatformFallbackCover(platform, DEFAULT_CONSOLE_COVER);
   const clean = cleanConsoleGameTitle(title);
-  if (!clean) return fallbackUrl;
+  if (!clean) return effectiveFallback;
 
   const cacheKey = `${libretroRepo || platform}::${clean.toLowerCase()}`;
   const cached = consoleCoverLookupCache.get(cacheKey);
   if (cached) return cached;
 
   const resolver = (async () => {
-    const lrCover = await lookupLibRetroFuzzyCover(clean, libretroRepo);
+    const lrCover = await lookupLibRetroFuzzyCover(clean, libretroRepo, title);
     if (lrCover) return lrCover;
 
     const lbCover = await lookupLaunchBoxCover(clean, platform);
@@ -3429,7 +3533,7 @@ async function resolveConsoleBoxArt(
     for (const [rx, url] of KNOWN_CONSOLE_FRANCHISE_COVERS) {
       if (rx.test(clean)) return url;
     }
-    return fallbackUrl;
+    return effectiveFallback;
   })();
 
   consoleCoverLookupCache.set(cacheKey, resolver);
@@ -4142,10 +4246,13 @@ async function hydrateCdRomanceEntry(params: {
     const title = cleanConsoleGameTitle(rawTitleFull.replace(/\s*\([^)]+\)\s*$/, '')) || slugTail.replace(/-/g, ' ');
     if (!title) return null;
 
-    const rawImgs = [...html.matchAll(/src="(\/media\/[^"]+\.(?:webp|jpg|png|jpeg))"/gi)]
-      .map(m => `https://cdromance.com${m[1]}`)
-      .filter((u, idx, arr) => !u.includes('-t.') ? true : idx > 0 && arr.length > 0);
-    const fullCover = rawImgs.find(u => !u.includes('-t.')) || rawImgs[0] || DEFAULT_CONSOLE_COVER;
+    const ogImg = html.match(/property="og:image"\s+content="([^"]+)"/i)?.[1] || '';
+    const rawImgs = [
+      ...[ogImg ? (ogImg.startsWith('http') ? ogImg : `https://cdromance.com${ogImg}`) : ''].filter(Boolean),
+      ...[...html.matchAll(/(?:data-lazy-src|data-src|src)="(\/media\/[^"]+\.(?:webp|jpg|png|jpeg))"/gi)]
+        .map(m => `https://cdromance.com${m[1]}`)
+    ].filter((u, idx, arr) => arr.indexOf(u) === idx);
+    const fullCover = rawImgs.find(u => !u.includes('-t.')) || rawImgs[0] || (await resolveConsoleBoxArt(title, platform));
     const screenshots = rawImgs.slice(0, 4).length > 0 ? rawImgs.slice(0, 4) : [fullCover];
 
     const extLinks = [...new Set(
@@ -4596,13 +4703,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const requestedConsoleLimit = Math.min(100, Math.max(0, Number(req.query?.console_old_limit ?? CONSOLE_OLD_GAMES_PER_SITE_PER_DAY)));
     const scope = String(req.query?.scope || 'all').toLowerCase();
     const isBackfillActive = Date.now() <= Date.parse(BACKFILL_DEADLINE_ISO);
+    const isExtendedConsoleBackfillActive = Date.now() <= Date.parse(EXTENDED_CONSOLE_BACKFILL_DEADLINE_ISO);
     const oldLimit = (!isBackfillActive || req.query?.mode === 'new-only') ? 0 : requestedLimit;
     const consoleOldLimit = (!isBackfillActive || req.query?.mode === 'new-only') ? 0 : requestedConsoleLimit;
+    const extendedConsoleOldLimit = (!isExtendedConsoleBackfillActive || req.query?.mode === 'new-only') ? 0 : requestedConsoleLimit;
 
     console.log(
       isBackfillActive
-        ? `⏰ [CRON DIÁRIO] Ativo até 31/12/2026: PC/MS-DOS (+${oldLimit}/dia) & 5 Repositórios de Consoles (+${consoleOldLimit}/dia cada) + Todos os novos sempre.`
-        : `⏰ [CRON DIÁRIO] Período pós-31/12/2026: Buscando APENAS TODOS os lançamentos novos em todas as fontes.`
+        ? `⏰ [CRON DIÁRIO] Ativo até 31/12/2026 (PC/MS-DOS +${oldLimit}/dia & hShop +${consoleOldLimit}/dia) e prorrogado até 01/02/2027 (NoPayStation, Internet Archive, CDRomance e RomsLab +${extendedConsoleOldLimit}/dia) + Todos os novos sempre.`
+        : isExtendedConsoleBackfillActive
+        ? `⏰ [CRON DIÁRIO] Prorrogação ativa até 01/02/2027 para NoPayStation, Internet Archive, CDRomance e RomsLab (+${extendedConsoleOldLimit}/dia) + Apenas novos nas demais fontes.`
+        : `⏰ [CRON DIÁRIO] Período pós-01/02/2027: Buscando APENAS TODOS os lançamentos novos em todas as fontes.`
     );
 
     const existingIds = new Set<string>();
@@ -4745,7 +4856,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             typeLabel: 'Repacks PC',
             slugSuffix: 'dodi',
             apiBase: 'https://dodi-repacks.site/wp-json/wp/v2/posts',
-            useEmbed: false,
+            useEmbed: true,
             parser: parseDodiPost,
             existingIds,
             existingSlugs,
@@ -4872,7 +4983,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           emptyStats('dos_msdos', 'dos.games (MS-DOS)')
         ];
 
-    // 3. Executar os 5 Repositórios de Consoles (+100 antigos/dia por site + novos sempre)
+    // 3. Executar os 5 Repositórios de Consoles (+100 antigos/dia por site: hShop até 31/12/2026; NoPayStation, Internet Archive, CDRomance e RomsLab prorrogados até 01/02/2027 + novos sempre)
     const [
       npsStats,
       hshopStats,
@@ -4886,7 +4997,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             existingIds,
             existingSlugs,
             initialCountInDb: countByBucket['nopaystation'] || 0,
-            oldLimit: consoleOldLimit
+            oldLimit: extendedConsoleOldLimit
           }),
           syncHShop3ds({
             supabase,
@@ -4900,14 +5011,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             existingIds,
             existingSlugs,
             initialCountInDb: countByBucket['archive_consoles'] || 0,
-            oldLimit: consoleOldLimit
+            oldLimit: extendedConsoleOldLimit
           }),
           syncCdRomanceDatabase({
             supabase,
             existingIds,
             existingSlugs,
             initialCountInDb: countByBucket['cdromance'] || 0,
-            oldLimit: consoleOldLimit
+            oldLimit: extendedConsoleOldLimit
           }),
           syncRomsLabSwitch({
             supabase,
@@ -4915,7 +5026,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             existingSlugs,
             oldestCursorIso: oldestByBucket['romslab_switch'] || null,
             initialCountInDb: countByBucket['romslab_switch'] || 0,
-            oldLimit: consoleOldLimit
+            oldLimit: extendedConsoleOldLimit
           })
         ])
       : [
@@ -4959,13 +5070,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(200).json({
       success: true,
       backfillActive: isBackfillActive,
+      extendedConsoleBackfillActive: isExtendedConsoleBackfillActive,
       backfillEndsAt: BACKFILL_DEADLINE_ISO,
+      extendedConsoleBackfillEndsAt: EXTENDED_CONSOLE_BACKFILL_DEADLINE_ISO,
       message: isBackfillActive
-        ? `Regra diária executada (até 31/12/2026): ${totalNewAdded} novos + ${totalOldAdded} antigos (${oldLimit}/dia PC & MS-DOS + ${consoleOldLimit}/dia nos 5 portais de Consoles).`
-        : `Regra pós-31/12/2026 executada: busca automática apenas de TODOS os jogos novos (${totalNewAdded} adicionados em todas as plataformas).`,
+        ? `Regra diária executada: ${totalNewAdded} novos + ${totalOldAdded} antigos (PC/MS-DOS ${oldLimit}/dia e hShop ${consoleOldLimit}/dia até 31/12/2026; NoPayStation, Internet Archive, CDRomance e RomsLab ${extendedConsoleOldLimit}/dia prorrogados até 01/02/2027).`
+        : isExtendedConsoleBackfillActive
+        ? `Prorrogação até 01/02/2027 executada: ${totalNewAdded} novos + ${totalOldAdded} antigos em NoPayStation, Internet Archive, CDRomance e RomsLab (${extendedConsoleOldLimit}/dia cada). Demais portais em modo apenas novos.`
+        : `Regra pós-01/02/2027 executada: busca automática apenas de TODOS os jogos novos (${totalNewAdded} adicionados em todas as plataformas).`,
       processed: processedCount,
       oldLimitPerSite: oldLimit,
       consoleOldLimitPerSite: consoleOldLimit,
+      extendedConsoleOldLimitPerSite: extendedConsoleOldLimit,
       bucketsCount: allBuckets.length,
       summary: {
         fitgirl: fgCombined,

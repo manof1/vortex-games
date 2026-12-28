@@ -329,6 +329,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(502).json({ error: `Busca RepackLab retornou HTTP ${apiRes.status}` });
       }
       const posts: any[] = await apiRes.json();
+      res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=1800, stale-while-revalidate=86400');
+      res.setHeader('CDN-Cache-Control', 'public, s-maxage=1800, stale-while-revalidate=86400');
       return res.status(200).json({
         items: Array.isArray(posts) ? posts.map(normalizeWpPostSummary) : []
       });
@@ -366,6 +368,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
 
       const game = await hydrateRepackLabPost(wpPost);
+      res.setHeader('Cache-Control', 'public, max-age=600, s-maxage=3600, stale-while-revalidate=86400');
+      res.setHeader('CDN-Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400');
       return res.status(200).json({ game });
     }
 
@@ -396,6 +400,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const total = Number(apiRes.headers.get('x-wp-total') || 0);
     const totalPages = Number(apiRes.headers.get('x-wp-totalpages') || 1);
 
+    res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=1800, stale-while-revalidate=86400');
+    res.setHeader('CDN-Cache-Control', 'public, s-maxage=1800, stale-while-revalidate=86400');
     return res.status(200).json({
       page,
       total,
@@ -403,6 +409,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       items: Array.isArray(posts) ? posts.map(normalizeWpPostSummary) : []
     });
   } catch (err: any) {
+    res.setHeader('Cache-Control', 'no-store');
     return res.status(500).json({ error: err?.message || 'Erro interno no serviço RepackLab.' });
   }
 }

@@ -2,13 +2,13 @@
  * scripts/sync-daily-backfill.js
  * Regra Diária por Plataforma & Tipo (18 categorias):
  * - Busca TODOS os lançamentos novos sempre (PC/Switch/MS-DOS + 5 Repositórios de Consoles)
- * - Importa gradualmente +10 jogos antigos/dia por plataforma PC/MS-DOS e +100/dia em cada um dos 5 portais de Consoles (até 31/12/2026)
+ * - Importa gradualmente +10 jogos antigos/dia por plataforma PC/MS-DOS e +100/dia em hShop até 31/12/2026; e +100/dia prorrogados até 01/02/2027 nos 4 portais maiores:
  *   • NoPayStation (PS3, PS Vita, PSP, PS1 PKG)
- *   • hShop (Nintendo 3DS .CIA)
- *   • Internet Archive (PS1, PS2, GameCube, Dreamcast, Wii)
+ *   • Internet Archive (12 coleções: Retrô Online + Consoles ISO/WAD)
  *   • CDRomance (Traduções, Hacks & Improvements Retrô)
  *   • RomsLab (Nintendo Switch NSP/XCI + Blur Automático +18)
- * - A partir de 01/01/2027 busca apenas lançamentos novos em todas as plataformas e tipos
+ * - hShop (Nintendo 3DS .CIA) segue até 31/12/2026
+ * - Após as datas limites busca apenas lançamentos novos em todas as plataformas e tipos
  *
  * Uso:
  *   node scripts/sync-daily-backfill.js
@@ -27,6 +27,7 @@ const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABA
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 const BOT_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) VortexGamesBot/1.0';
 const BACKFILL_DEADLINE_ISO = '2026-12-31T23:59:59.999Z';
+const EXTENDED_CONSOLE_BACKFILL_DEADLINE_ISO = '2027-02-01T23:59:59.999Z';
 
 function decodeHtml(html) {
   if (!html) return '';
@@ -255,12 +256,23 @@ function parseFitGirlSwitchPost(post) {
   };
 }
 
-function parseDodiPost(post) {
+async function parseDodiPost(post) {
   const rawTitle = decodeHtml(post.title?.rendered || '');
   if (!rawTitle) return null;
   const content = decodeHtml(post.content?.rendered || '');
   const lowTitle = rawTitle.toLowerCase();
-  if (lowTitle.includes('giveaway') || lowTitle.includes('discord') || lowTitle.includes('donate')) return null;
+  if (
+    lowTitle.includes('giveaway') ||
+    lowTitle.includes('discord') ||
+    lowTitle.includes('donate') ||
+    lowTitle.includes('farewell') ||
+    lowTitle.includes('backup site') ||
+    lowTitle.includes('closed for good') ||
+    lowTitle.includes('new repack team') ||
+    lowTitle.includes('important message')
+  ) {
+    return null;
+  }
 
   const hasDownloadIndicator = /href="https?:\/\/[^"]+"/.test(content) && (
     lowTitle.includes('repack') ||
@@ -278,8 +290,10 @@ function parseDodiPost(post) {
     .replace(/\[DODI[\s\S]*\]/i, '')
     .trim();
   if (!cleanTitle) cleanTitle = rawTitle.replace(/^\d+[\s-]+/, '').trim();
+  if (!cleanTitle || cleanTitle.length < 2) return null;
 
   const slug = makeSlug(cleanTitle);
+  if (!slug || slug === 'game') return null;
   const id = `dodi-${slug.slice(0, 45)}`;
 
   const sizeMatch = rawTitle.match(/From\s+([\d.,]+\s*[MG]B)/i) ||
@@ -287,11 +301,18 @@ function parseDodiPost(post) {
     content.match(/([\d.,]+\s*GB)/i);
   const repackSize = sizeMatch ? sizeMatch[1] : '38.0 GB';
 
-  const imgMatch = content.match(/src="([^">]+\.(?:jpg|png|jpeg|webp))"/i);
-  const coverUrl = imgMatch ? imgMatch[1] : 'https://images.unsplash.com/photo-1550745165-9bc0b252726f?auto=format&fit=crop&w=800&q=80';
-  const allImgs = [...content.matchAll(/src="([^">]+\.(?:jpg|png|jpeg|webp))"/gi)]
-    .map(m => m[1])
-    .filter(u => !u.includes('emoji') && !u.includes('dodi-repacks.site/wp-content'));
+  const wpFeatured = post?._embedded?.['wp:featuredmedia']?.[0]?.source_url || '';
+  const allImgs = [
+    ...[wpFeatured].filter(Boolean),
+    ...[...content.matchAll(/(?:data-lazy-src|data-src|src)="([^">]+\.(?:jpg|png|jpeg|webp))"/gi)].map(m => m[1])
+  ].filter((u, idx, arr) =>
+    u.startsWith('http') &&
+    !u.startsWith('data:') &&
+    !u.includes('emoji') &&
+    !u.includes('dodi-repacks.site/wp-content/themes') &&
+    arr.indexOf(u) === idx
+  );
+  const coverUrl = allImgs[0] || (await lookupSteamCover(cleanTitle)) || DEFAULT_CONSOLE_COVER;
   const screenshots = allImgs.length > 1 ? allImgs.slice(1, 6) : [coverUrl];
 
   const ytMatch = content.match(/(?:youtube\.com\/(?:embed\/|watch\?v=)|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
@@ -572,7 +593,7 @@ async function syncSite({ siteKey, repackerName, platformLabel = 'PC', typeLabel
             break;
           }
         }
-        const parsed = parser(post);
+        const parsed = await parser(post);
         if (!parsed) continue;
         if (existingIds.has(parsed.id)) {
           hitExisting = true;
@@ -612,7 +633,7 @@ async function syncSite({ siteKey, repackerName, platformLabel = 'PC', typeLabel
             oldestInBatch = postIso;
           }
           if (oldAdded >= oldLimit) continue;
-          const parsed = parser(post);
+          const parsed = await parser(post);
           if (!parsed) continue;
           if (existingIds.has(parsed.id)) continue;
           parsed.slug = ensureUniqueSlug(parsed.slug, slugSuffix, existingSlugs);
@@ -2855,12 +2876,22 @@ function formatConsoleBytes(rawBytes) {
   return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
+function getPlatformFallbackCover(platform, fallbackUrl = DEFAULT_CONSOLE_COVER) {
+  const low = String(platform || '').toLowerCase();
+  if (low.includes('vita')) return '/covers/psvita.svg';
+  if (low.includes('psp')) return '/covers/psp.svg';
+  if (low === 'wii' || low.includes('wiiware')) return '/covers/wii.svg';
+  if (low.includes('dreamcast')) return '/covers/dreamcast.svg';
+  return fallbackUrl;
+}
+
 function cleanConsoleGameTitle(raw) {
   const baseName = String(raw || '').split(/[\\/]/).pop() || String(raw || '');
   return decodeHtml(baseName)
     .replace(/[®™©]/g, '')
     .replace(/\.(?:7z|zip|rar|chd|iso|rvz|cso|cdi|wad|cia|nsp|xci|nsz|bin|cue)$/i, '')
-    .replace(/\s*\((?:USA|Europe|Japan|World|Germany|France|Italy|Spain|Netherlands|Sweden|Denmark|Norway|Finland|Australia|Korea|Brazil|Asia|Rev\s*\d+|En(?:,[A-Za-z-]+)*|(?:CD|Disc|Disk)\s*\d+(?:\s*of\s*\d+)?|v\d+[^)]*|Proto|Beta|Demo|Promo|Sample|Unl|NTSC-U|NTSC-J|PAL|WiiWare|Virtual Console|DLC|Digital Download|Full Game|Rip|PSN|PS1|PS2|PS3|PSP|Vita|3DS|Switch|Selfboot|Echelon|Kalisto)\)/gi, '')
+    .replace(/(?:usangvirtualconsole|europengvirtualconsole|japanngvirtualconsole|ngvirtualconsole|virtualconsole)$/i, '')
+    .replace(/\s*\([^)]*(?:USA|Europe|Japan|World|Germany|France|Italy|Spain|Netherlands|Sweden|Denmark|Norway|Finland|Australia|Korea|Brazil|Asia|Rev\s*\d+|En(?:,[A-Za-z-]+)*|(?:CD|Disc|Disk)\s*\d+(?:\s*of\s*\d+)?|v\d+[^)]*|Proto|Beta|Demo|Promo|Sample|Unl|NTSC-U|NTSC-J|PAL|WiiWare|Virtual Console|DLC|Digital Download|Full Game|Rip|PSN|PS1|PS2 Classic|PS2|PS3|PSP|Vita|3DS|Switch|Selfboot|Echelon|Kalisto|Disney Classic Games|Mega Drive Mini|SGB Enhanced|Final Cut|Minis|PC Engine|TurboGrafx-16|NeoGeo Station|Split-Screen Co-Op|3\.61\+)[^)]*\)/gi, '')
     .replace(/\s*\[[^\]]+\]/g, '')
     .replace(/\s+(?:Switch|NSP|XCI|NSZ)\s+(?:Free\s+Download|NSP\s+Free\s+Download)$/i, '')
     .replace(/\s+Free\s+Download$/i, '')
@@ -2986,9 +3017,53 @@ function getLibRetroTreeIndex(libretroRepo) {
   return promise;
 }
 
-async function lookupLibRetroFuzzyCover(cleanTitle, libretroRepo) {
-  if (!libretroRepo || !cleanTitle) return null;
-  const entries = await getLibRetroTreeIndex(libretroRepo);
+const libretroFolderIndexCache = new Map();
+
+function getLibRetroFolderIndex(libretroRepo, folder) {
+  const key = `${libretroRepo}::${folder}`;
+  const existing = libretroFolderIndexCache.get(key) || (folder === 'Named_Boxarts' ? libretroTreeIndexCache.get(libretroRepo) : undefined);
+  if (existing) return existing;
+
+  const promise = (async () => {
+    try {
+      const rootRes = await fetch(`https://api.github.com/repos/libretro-thumbnails/${libretroRepo}/git/trees/master`, {
+        headers: { 'User-Agent': 'VortexGames-BoxArt/1.0', Accept: 'application/vnd.github+json' },
+        signal: AbortSignal.timeout(9000)
+      });
+      if (!rootRes.ok) return [];
+      const rootJson = await rootRes.json();
+      const targetNode = (rootJson?.tree || []).find(n => n?.path === folder && n?.sha);
+      if (!targetNode?.sha) return [];
+
+      const treeRes = await fetch(`https://api.github.com/repos/libretro-thumbnails/${libretroRepo}/git/trees/${targetNode.sha}`, {
+        headers: { 'User-Agent': 'VortexGames-BoxArt/1.0', Accept: 'application/vnd.github+json' },
+        signal: AbortSignal.timeout(12000)
+      });
+      if (!treeRes.ok) return [];
+      const treeJson = await treeRes.json();
+      return (treeJson?.tree || [])
+        .filter(f => typeof f?.path === 'string' && /\.png$/i.test(f.path) && !/\b(?:Demo|Sampler|Taikenban|Trial Edition)\b/i.test(f.path))
+        .map(f => {
+          const base = f.path.replace(/\.png$/i, '').replace(/\([^)]*\)/g, ' ').replace(/\[[^\]]*\]/g, ' ');
+          return {
+            name: f.path,
+            baseNorm: normalizeCoverMatchText(base),
+            tokens: tokenizeCoverTitle(base),
+            regionScore: getLibRetroRegionScore(f.path)
+          };
+        });
+    } catch {
+      return [];
+    }
+  })();
+
+  libretroFolderIndexCache.set(key, promise);
+  if (folder === 'Named_Boxarts') libretroTreeIndexCache.set(libretroRepo, promise);
+  return promise;
+}
+
+async function lookupLibRetroInRepoFolder(cleanTitle, libretroRepo, folder) {
+  const entries = await getLibRetroFolderIndex(libretroRepo, folder);
   if (entries.length > 0) {
     let best = null;
     for (const item of entries) {
@@ -3000,7 +3075,31 @@ async function lookupLibRetroFuzzyCover(cleanTitle, libretroRepo) {
       }
     }
     if (best) {
-      return `https://raw.githubusercontent.com/libretro-thumbnails/${libretroRepo}/master/Named_Boxarts/${encodeURIComponent(best.name)}`;
+      return `https://raw.githubusercontent.com/libretro-thumbnails/${libretroRepo}/master/${folder}/${encodeURIComponent(best.name)}`;
+    }
+  }
+  return null;
+}
+
+async function lookupLibRetroFuzzyCover(cleanTitle, libretroRepo, rawTitle) {
+  if (!libretroRepo || !cleanTitle) return null;
+
+  const candidateRepos = [libretroRepo];
+  const rawLow = String(rawTitle || '').toLowerCase();
+  if (rawLow.includes('ps2 classic') && !candidateRepos.includes('Sony_-_PlayStation_2')) {
+    candidateRepos.push('Sony_-_PlayStation_2');
+  }
+  if ((rawLow.includes('pc engine') || rawLow.includes('turbografx')) && !candidateRepos.includes('NEC_-_PC_Engine_-_TurboGrafx_16')) {
+    candidateRepos.push('NEC_-_PC_Engine_-_TurboGrafx_16');
+  }
+  if ((rawLow.includes('neogeo') || rawLow.includes('virtualconsole') || rawLow.includes('ng')) && !candidateRepos.includes('SNK_-_Neo_Geo')) {
+    candidateRepos.push('SNK_-_Neo_Geo');
+  }
+
+  for (const repo of candidateRepos) {
+    for (const folder of ['Named_Boxarts', 'Named_Titles', 'Named_Snaps']) {
+      const found = await lookupLibRetroInRepoFolder(cleanTitle, repo, folder);
+      if (found) return found;
     }
   }
 
@@ -3154,16 +3253,17 @@ async function lookupSteamCover(cleanTitle) {
   }
 }
 
-async function resolveConsoleBoxArt(title, platform, libretroRepo, fallbackUrl = DEFAULT_CONSOLE_COVER) {
+async function resolveConsoleBoxArt(title, platform, libretroRepo, fallbackUrl) {
+  const effectiveFallback = fallbackUrl || getPlatformFallbackCover(platform, DEFAULT_CONSOLE_COVER);
   const clean = cleanConsoleGameTitle(title);
-  if (!clean) return fallbackUrl;
+  if (!clean) return effectiveFallback;
 
   const cacheKey = `${libretroRepo || platform}::${clean.toLowerCase()}`;
   const cached = consoleCoverLookupCache.get(cacheKey);
   if (cached) return cached;
 
   const resolver = (async () => {
-    const lrCover = await lookupLibRetroFuzzyCover(clean, libretroRepo);
+    const lrCover = await lookupLibRetroFuzzyCover(clean, libretroRepo, title);
     if (lrCover) return lrCover;
 
     const lbCover = await lookupLaunchBoxCover(clean, platform);
@@ -3178,7 +3278,7 @@ async function resolveConsoleBoxArt(title, platform, libretroRepo, fallbackUrl =
     for (const [rx, url] of KNOWN_CONSOLE_FRANCHISE_COVERS) {
       if (rx.test(clean)) return url;
     }
-    return fallbackUrl;
+    return effectiveFallback;
   })();
 
   consoleCoverLookupCache.set(cacheKey, resolver);
@@ -3861,10 +3961,13 @@ async function hydrateCdRomanceEntry({ pageUrl, isNew, existingIds, existingSlug
     const title = cleanConsoleGameTitle(rawTitleFull.replace(/\s*\([^)]+\)\s*$/, '')) || slugTail.replace(/-/g, ' ');
     if (!title) return null;
 
-    const rawImgs = [...html.matchAll(/src="(\/media\/[^"]+\.(?:webp|jpg|png|jpeg))"/gi)]
-      .map(m => `https://cdromance.com${m[1]}`)
-      .filter((u, idx, arr) => !u.includes('-t.') ? true : idx > 0 && arr.length > 0);
-    const fullCover = rawImgs.find(u => !u.includes('-t.')) || rawImgs[0] || DEFAULT_CONSOLE_COVER;
+    const ogImg = html.match(/property="og:image"\s+content="([^"]+)"/i)?.[1] || '';
+    const rawImgs = [
+      ...[ogImg ? (ogImg.startsWith('http') ? ogImg : `https://cdromance.com${ogImg}`) : ''].filter(Boolean),
+      ...[...html.matchAll(/(?:data-lazy-src|data-src|src)="(\/media\/[^"]+\.(?:webp|jpg|png|jpeg))"/gi)]
+        .map(m => `https://cdromance.com${m[1]}`)
+    ].filter((u, idx, arr) => arr.indexOf(u) === idx);
+    const fullCover = rawImgs.find(u => !u.includes('-t.')) || rawImgs[0] || (await resolveConsoleBoxArt(title, platform));
     const screenshots = rawImgs.slice(0, 4).length > 0 ? rawImgs.slice(0, 4) : [fullCover];
 
     const extLinks = [...new Set(
@@ -4289,15 +4392,19 @@ function classifyBucketNode(row) {
 
 export async function runDailyBackfill(requestedOldLimit = 10, requestedConsoleOldLimit = 100, consolesOnly = false) {
   const isBackfillActive = Date.now() <= Date.parse(BACKFILL_DEADLINE_ISO);
+  const isExtendedConsoleBackfillActive = Date.now() <= Date.parse(EXTENDED_CONSOLE_BACKFILL_DEADLINE_ISO);
   const oldLimit = isBackfillActive ? Math.max(0, requestedOldLimit) : 0;
   const consoleOldLimit = isBackfillActive ? Math.max(0, requestedConsoleOldLimit) : 0;
+  const extendedConsoleOldLimit = isExtendedConsoleBackfillActive ? Math.max(0, requestedConsoleOldLimit) : 0;
 
   console.log(
     isBackfillActive
       ? consolesOnly
-        ? `🎮 [CONSOLES] Buscando TODOS os novos + ${consoleOldLimit} antigos em cada um dos 5 repositórios de consoles...`
-        : `⏰ [REGRA DIÁRIA] Ativa até 31/12/2026: PC/MS-DOS (+${oldLimit}/dia) + 5 Repositórios de Consoles (+${consoleOldLimit}/dia cada) + Todos os novos sempre.`
-      : `⏰ [REGRA DIÁRIA] Pós-31/12/2026: Buscando APENAS TODOS os jogos novos por plataforma e tipo...`
+        ? `🎮 [CONSOLES] Buscando TODOS os novos + ${consoleOldLimit} antigos em hShop (até 31/12/2026) e +${extendedConsoleOldLimit} em NoPayStation/Internet Archive/CDRomance/RomsLab (até 01/02/2027)...`
+        : `⏰ [REGRA DIÁRIA] PC/MS-DOS (+${oldLimit}/dia) & hShop (+${consoleOldLimit}/dia) até 31/12/2026; NoPayStation, Internet Archive, CDRomance e RomsLab (+${extendedConsoleOldLimit}/dia) prorrogados até 01/02/2027 + Todos os novos sempre.`
+      : isExtendedConsoleBackfillActive
+      ? `⏰ [REGRA DIÁRIA] Prorrogação até 01/02/2027: NoPayStation, Internet Archive, CDRomance e RomsLab (+${extendedConsoleOldLimit}/dia) + Apenas novos nas demais fontes...`
+      : `⏰ [REGRA DIÁRIA] Pós-01/02/2027: Buscando APENAS TODOS os jogos novos por plataforma e tipo...`
   );
 
   const existingIds = new Set();
@@ -4381,7 +4488,7 @@ export async function runDailyBackfill(requestedOldLimit = 10, requestedConsoleO
         typeLabel: 'Repacks PC',
         slugSuffix: 'dodi',
         apiBase: 'https://dodi-repacks.site/wp-json/wp/v2/posts',
-        useEmbed: false,
+        useEmbed: true,
         parser: parseDodiPost,
         existingIds,
         existingSlugs,
@@ -4508,7 +4615,7 @@ export async function runDailyBackfill(requestedOldLimit = 10, requestedConsoleO
       existingIds,
       existingSlugs,
       initialCountInDb: countByBucket['nopaystation'] || 0,
-      oldLimit: consoleOldLimit
+      oldLimit: extendedConsoleOldLimit
     }),
     syncHShop3ds({
       existingIds,
@@ -4520,20 +4627,20 @@ export async function runDailyBackfill(requestedOldLimit = 10, requestedConsoleO
       existingIds,
       existingSlugs,
       initialCountInDb: countByBucket['archive_consoles'] || 0,
-      oldLimit: consoleOldLimit
+      oldLimit: extendedConsoleOldLimit
     }),
     syncCdRomanceDatabase({
       existingIds,
       existingSlugs,
       initialCountInDb: countByBucket['cdromance'] || 0,
-      oldLimit: consoleOldLimit
+      oldLimit: extendedConsoleOldLimit
     }),
     syncRomsLabSwitch({
       existingIds,
       existingSlugs,
       oldestCursorIso: oldestByBucket['romslab_switch'] || null,
       initialCountInDb: countByBucket['romslab_switch'] || 0,
-      oldLimit: consoleOldLimit
+      oldLimit: extendedConsoleOldLimit
     })
   ]);
 
@@ -4548,8 +4655,15 @@ export async function runDailyBackfill(requestedOldLimit = 10, requestedConsoleO
   console.table(tableReport);
 
   const totalAdded = Object.values(tableReport).reduce((sum, s) => sum + s.newAdded + s.oldAdded, 0);
-  console.log(`🎉 Regra diária concluída! Total adicionado: ${totalAdded} jogo(s) em ${Object.keys(tableReport).length} categorias/portais. (Backfill antigos ativo até 31/12/2026: ${isBackfillActive})`);
-  return { ...tableReport, totalAdded, backfillActive: isBackfillActive, backfillEndsAt: BACKFILL_DEADLINE_ISO };
+  console.log(`🎉 Regra diária concluída! Total adicionado: ${totalAdded} jogo(s) em ${Object.keys(tableReport).length} categorias/portais. (Padrão até 31/12/2026: ${isBackfillActive} | Prorrogado até 01/02/2027: ${isExtendedConsoleBackfillActive})`);
+  return {
+    ...tableReport,
+    totalAdded,
+    backfillActive: isBackfillActive,
+    extendedConsoleBackfillActive: isExtendedConsoleBackfillActive,
+    backfillEndsAt: BACKFILL_DEADLINE_ISO,
+    extendedConsoleBackfillEndsAt: EXTENDED_CONSOLE_BACKFILL_DEADLINE_ISO
+  };
 }
 
 if (process.argv[1] && process.argv[1].endsWith('sync-daily-backfill.js')) {

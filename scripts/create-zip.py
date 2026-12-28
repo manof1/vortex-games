@@ -22,7 +22,14 @@ for root, dirs, files in os.walk('.'):
         all_project_files.append((filepath, arcname))
 
 # Incluir arquivos estáticos públicos essenciais (exceto zips e capturas)
-for pub_file in ('public/robots.txt', 'public/sitemap.xml'):
+for pub_file in (
+    'public/robots.txt',
+    'public/sitemap.xml',
+    'public/covers/psp.svg',
+    'public/covers/psvita.svg',
+    'public/covers/wii.svg',
+    'public/covers/dreamcast.svg',
+):
     if os.path.isfile(pub_file):
         all_project_files.append((pub_file, pub_file))
 
@@ -60,10 +67,13 @@ msdos_files = [
     'api/games.ts',
     'api/upcoming-releases.ts',
     'api/sitemap.ts',
+    'api/igdb.ts',
+    'api/nexus.ts',
     'scripts/sync-daily-backfill.js',
     'scripts/sync-dos-games.js',
     'scripts/sync-igruha.js',
     'scripts/sync-repacklab.js',
+    'scripts/export-catalog-snapshot.js',
     'scripts/create-zip.py',
     'src/types/index.ts',
     'src/services/dosGamesService.ts',
@@ -111,10 +121,15 @@ msdos_files = [
     'src/components/PkgTestLabModal.tsx',
     'src/components/GitHubUpdateTab.tsx',
     'src/components/UserMenuModal.tsx',
+    'src/components/UserLibraryView.tsx',
     'src/components/ConsoleAutomationHubTab.tsx',
     'src/components/SourceScannerModal.tsx',
     'src/components/ReleaseCalendarSection.tsx',
     'src/App.tsx',
+    'public/covers/psp.svg',
+    'public/covers/psvita.svg',
+    'public/covers/wii.svg',
+    'public/covers/dreamcast.svg',
 ]
 
 existing_update_files = [p for p in msdos_files if os.path.isfile(p)]

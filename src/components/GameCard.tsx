@@ -31,7 +31,7 @@ interface GameCardProps {
   rank?: number;
 }
 
-export const GameCard: React.FC<GameCardProps> = ({ game, rank }) => {
+const GameCardComponent: React.FC<GameCardProps> = ({ game, rank }) => {
   const { 
     filters,
     setActiveGame, 
@@ -478,3 +478,6 @@ export const GameCard: React.FC<GameCardProps> = ({ game, rank }) => {
     </div>
   );
 };
+
+export const GameCard = React.memo(GameCardComponent);
+

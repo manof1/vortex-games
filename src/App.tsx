@@ -156,21 +156,22 @@ const MainContent: React.FC = () => {
 
   // Filter & sort games
   const filteredGames = useMemo(() => {
+    const searchQuery = filters.search ? filters.search.trim().toLowerCase() : '';
+    const activeThematicList = activeThematicListId
+      ? THEMATIC_LISTS.find(l => l.id === activeThematicListId)
+      : null;
+
     return games
       .filter(game => {
         // Thematic Collections Filter (Listas Temáticas Compartilháveis)
-        if (activeThematicListId) {
-          const tList = THEMATIC_LISTS.find(l => l.id === activeThematicListId);
-          if (tList && !tList.filterFn(game)) return false;
-        }
+        if (activeThematicList && !activeThematicList.filterFn(game)) return false;
 
         // Search filter
-        if (filters.search) {
-          const q = filters.search.toLowerCase();
-          const matchTitle = game.title.toLowerCase().includes(q);
-          const matchGenre = game.genres.some(g => g.toLowerCase().includes(q));
-          const matchRepacker = game.repackInfo.repacker.toLowerCase().includes(q);
-          const matchTags = game.tags.some(t => t.toLowerCase().includes(q));
+        if (searchQuery) {
+          const matchTitle = game.title.toLowerCase().includes(searchQuery);
+          const matchGenre = game.genres.some(g => g.toLowerCase().includes(searchQuery));
+          const matchRepacker = game.repackInfo.repacker.toLowerCase().includes(searchQuery);
+          const matchTags = game.tags.some(t => t.toLowerCase().includes(searchQuery));
           if (!matchTitle && !matchGenre && !matchRepacker && !matchTags) return false;
         }
 
@@ -190,49 +191,65 @@ const MainContent: React.FC = () => {
               t.includes('port pc') ||
               game.id.startsWith('bg-');
             if (!isPort) return false;
-          }
-          if (filters.category === 'FitGirl' && !game.repackInfo.repacker.toLowerCase().includes('fitgirl') && !game.id.startsWith('fg-')) return false;
-          if (filters.category === 'DODI' && !game.repackInfo.repacker.toLowerCase().includes('dodi') && !game.id.startsWith('dodi-')) return false;
-          if (filters.category === 'BrotherGame' && !game.repackInfo.repacker.toLowerCase().includes('brother') && !game.id.startsWith('bg-') && !game.categories.includes('BrotherGame')) return false;
-          if (filters.category === '4FNet' && !game.repackInfo.repacker.toLowerCase().includes('4fnet') && !game.id.startsWith('4fnet-') && !game.categories.includes('4FNet') && game.sourceOrigin !== '4FNet') return false;
-          if (filters.category === 'IggGames' && !game.repackInfo.repacker.toLowerCase().includes('igg-games') && !game.id.startsWith('igg-') && !game.categories.includes('IGG-Games') && game.sourceOrigin !== 'IGG-Games') return false;
-          if (filters.category === 'RepackIgruha' && !game.repackInfo.repacker.toLowerCase().includes('igruha') && !game.id.startsWith('igruha-') && !game.categories.includes('RepackIgruha') && game.sourceOrigin !== 'Repack-Igruha') return false;
-          if (filters.category === 'IgruhaPortable') {
+          } else if (filters.category === 'FitGirl') {
+            if (!game.repackInfo.repacker.toLowerCase().includes('fitgirl') && !game.id.startsWith('fg-')) return false;
+          } else if (filters.category === 'DODI') {
+            if (!game.repackInfo.repacker.toLowerCase().includes('dodi') && !game.id.startsWith('dodi-')) return false;
+          } else if (filters.category === 'BrotherGame') {
+            if (!game.repackInfo.repacker.toLowerCase().includes('brother') && !game.id.startsWith('bg-') && !game.categories.includes('BrotherGame')) return false;
+          } else if (filters.category === '4FNet') {
+            if (!game.repackInfo.repacker.toLowerCase().includes('4fnet') && !game.id.startsWith('4fnet-') && !game.categories.includes('4FNet') && game.sourceOrigin !== '4FNet') return false;
+          } else if (filters.category === 'IggGames') {
+            if (!game.repackInfo.repacker.toLowerCase().includes('igg-games') && !game.id.startsWith('igg-') && !game.categories.includes('IGG-Games') && game.sourceOrigin !== 'IGG-Games') return false;
+          } else if (filters.category === 'RepackIgruha') {
+            if (!game.repackInfo.repacker.toLowerCase().includes('igruha') && !game.id.startsWith('igruha-') && !game.categories.includes('RepackIgruha') && game.sourceOrigin !== 'Repack-Igruha') return false;
+          } else if (filters.category === 'IgruhaPortable') {
             const isPortable =
               (game.categories || []).some(c => c.toLowerCase() === 'portable') ||
               (game.tags || []).some(tag => tag.toLowerCase() === 'portable') ||
               (game.repackInfo?.version || '').toLowerCase().includes('portable');
             if (!isPortable) return false;
-          }
-          if (filters.category === 'IgruhaGOG') {
+          } else if (filters.category === 'IgruhaGOG') {
             const isGog =
               (game.categories || []).some(c => c.toLowerCase() === 'gog') ||
               (game.tags || []).some(tag => tag.toLowerCase() === 'gog') ||
               (game.repackInfo?.crackGroup || '').toLowerCase() === 'gog' ||
               (game.repackInfo?.version || '').toLowerCase().includes('gog');
             if (!isGog) return false;
-          }
-          if (filters.category === 'RepackLab' && !game.repackInfo.repacker.toLowerCase().includes('repacklab') && !game.id.startsWith('repacklab-') && !game.categories.includes('RepackLab') && game.sourceOrigin !== 'RepackLab') return false;
-          if (filters.category === 'NoPayStation' && !game.repackInfo.repacker.toLowerCase().includes('nopaystation') && !game.id.startsWith('nps-') && !game.categories.includes('NoPayStation') && game.sourceOrigin !== 'NoPayStation') return false;
-          if (filters.category === 'hShop' && !game.repackInfo.repacker.toLowerCase().includes('hshop') && !game.id.startsWith('hshop-') && !game.categories.includes('hShop') && game.sourceOrigin !== 'hShop') return false;
-          if (filters.category === 'InternetArchive' && !game.repackInfo.repacker.toLowerCase().includes('internet archive') && !game.id.startsWith('ia-') && !game.categories.includes('Internet Archive') && game.sourceOrigin !== 'InternetArchive') return false;
-          if (filters.category === 'CDRomance' && !game.repackInfo.repacker.toLowerCase().includes('cdromance') && !game.id.startsWith('cdr-') && !game.categories.includes('CDRomance') && game.sourceOrigin !== 'CDRomance') return false;
-          if (filters.category === 'RomsLab' && !game.repackInfo.repacker.toLowerCase().includes('romslab') && !game.id.startsWith('romslab-') && !game.categories.includes('RomsLab') && game.sourceOrigin !== 'RomsLab') return false;
-          if (filters.category === 'Adulto18' && !isAdultGame(game)) return false;
-          if (filters.category === 'DosGames' && !game.repackInfo.repacker.toLowerCase().includes('dos.games') && !game.id.startsWith('dos-') && !game.categories.includes('DosGames') && game.sourceOrigin !== 'DosGames' && (game.platform || '').toLowerCase() !== 'ms-dos') return false;
-          if (filters.category === 'JogarOnline') {
+          } else if (filters.category === 'RepackLab') {
+            if (!game.repackInfo.repacker.toLowerCase().includes('repacklab') && !game.id.startsWith('repacklab-') && !game.categories.includes('RepackLab') && game.sourceOrigin !== 'RepackLab') return false;
+          } else if (filters.category === 'NoPayStation') {
+            if (!game.repackInfo.repacker.toLowerCase().includes('nopaystation') && !game.id.startsWith('nps-') && !game.categories.includes('NoPayStation') && game.sourceOrigin !== 'NoPayStation') return false;
+          } else if (filters.category === 'hShop') {
+            if (!game.repackInfo.repacker.toLowerCase().includes('hshop') && !game.id.startsWith('hshop-') && !game.categories.includes('hShop') && game.sourceOrigin !== 'hShop') return false;
+          } else if (filters.category === 'InternetArchive') {
+            if (!game.repackInfo.repacker.toLowerCase().includes('internet archive') && !game.id.startsWith('ia-') && !game.categories.includes('Internet Archive') && game.sourceOrigin !== 'InternetArchive') return false;
+          } else if (filters.category === 'CDRomance') {
+            if (!game.repackInfo.repacker.toLowerCase().includes('cdromance') && !game.id.startsWith('cdr-') && !game.categories.includes('CDRomance') && game.sourceOrigin !== 'CDRomance') return false;
+          } else if (filters.category === 'RomsLab') {
+            if (!game.repackInfo.repacker.toLowerCase().includes('romslab') && !game.id.startsWith('romslab-') && !game.categories.includes('RomsLab') && game.sourceOrigin !== 'RomsLab') return false;
+          } else if (filters.category === 'Adulto18') {
+            if (!isAdultGame(game)) return false;
+          } else if (filters.category === 'DosGames') {
+            if (!game.repackInfo.repacker.toLowerCase().includes('dos.games') && !game.id.startsWith('dos-') && !game.categories.includes('DosGames') && game.sourceOrigin !== 'DosGames' && (game.platform || '').toLowerCase() !== 'ms-dos') return false;
+          } else if (filters.category === 'JogarOnline') {
             const isOnlineDos =
               game.sourceOrigin === 'DosGames' ||
               game.id.startsWith('dos-') ||
               (game.platform || '').toLowerCase() === 'ms-dos';
             const isOnlineRetro = Boolean(detectRetroPlayableInfo(game));
             if (!isOnlineDos && !isOnlineRetro) return false;
+          } else if (filters.category === 'Lançamentos') {
+            if (!game.categories.includes('Lançamentos') && game.releaseYear < 2024 && !game.id.startsWith('fg-') && !game.id.startsWith('dodi-') && !game.id.startsWith('bg-') && !game.id.startsWith('4fnet-') && !game.id.startsWith('igg-') && !game.id.startsWith('igruha-') && !game.id.startsWith('repacklab-') && !game.id.startsWith('romslab-')) return false;
+          } else if (filters.category === 'Mais Populares') {
+            if (!game.isTrending && game.rating < 4.8) return false;
+          } else if (filters.category === 'AAA') {
+            if (!game.categories.includes('AAA')) return false;
+          } else if (filters.category === 'Repacks Leves') {
+            if (parseFloat(game.repackInfo.repackSize) > 20) return false;
+          } else if (filters.category === 'Indiezinhos') {
+            if (!game.categories.includes('Indiezinhos') && !game.genres.includes('Indie')) return false;
           }
-          if (filters.category === 'Lançamentos' && !game.categories.includes('Lançamentos') && game.releaseYear < 2024 && !game.id.startsWith('fg-') && !game.id.startsWith('dodi-') && !game.id.startsWith('bg-') && !game.id.startsWith('4fnet-') && !game.id.startsWith('igg-') && !game.id.startsWith('igruha-') && !game.id.startsWith('repacklab-') && !game.id.startsWith('romslab-')) return false;
-          if (filters.category === 'Mais Populares' && !game.isTrending && game.rating < 4.8) return false;
-          if (filters.category === 'AAA' && !game.categories.includes('AAA')) return false;
-          if (filters.category === 'Repacks Leves' && parseFloat(game.repackInfo.repackSize) > 20) return false;
-          if (filters.category === 'Indiezinhos' && !game.categories.includes('Indiezinhos') && !game.genres.includes('Indie')) return false;
         }
 
         // Genre filter
@@ -719,12 +736,55 @@ const MainContent: React.FC = () => {
   );
 };
 
+class AppErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { hasError: boolean }
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError(): { hasError: boolean } {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: Error) {
+    console.error('Erro inesperado capturado pela UI:', error);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen bg-[#070b14] text-white flex items-center justify-center p-6">
+          <div className="max-w-md w-full rounded-2xl border border-slate-800 bg-slate-900/90 p-6 text-center space-y-4 shadow-2xl">
+            <h2 className="text-lg font-black text-white">Algo inesperado aconteceu</h2>
+            <p className="text-xs text-slate-400">
+              Houve uma falha pontual ao renderizar esta seção. Recarregue a página para continuar navegando no catálogo.
+            </p>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="px-5 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-xs cursor-pointer transition-colors"
+            >
+              Recarregar Portal
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export default function App() {
   return (
-    <LanguageProvider>
-      <GameProvider>
-        <MainContent />
-      </GameProvider>
-    </LanguageProvider>
+    <AppErrorBoundary>
+      <LanguageProvider>
+        <GameProvider>
+          <MainContent />
+        </GameProvider>
+      </LanguageProvider>
+    </AppErrorBoundary>
   );
 }

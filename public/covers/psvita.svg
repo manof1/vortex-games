@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 900" width="600" height="900">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="#071f49"/>
+      <stop offset="60%" stop-color="#0a2d6b"/>
+      <stop offset="100%" stop-color="#05132e"/>
+    </linearGradient>
+    <linearGradient id="strip" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#0070d1"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+  </defs>
+  <rect width="600" height="900" fill="url(#bg)"/>
+  <rect x="0" y="0" width="600" height="92" fill="url(#strip)"/>
+  <text x="42" y="58" fill="#ffffff" font-family="system-ui, -apple-system, sans-serif" font-size="32" font-weight="900" letter-spacing="3">PS VITA</text>
+  <rect x="140" y="340" width="320" height="180" rx="52" fill="#061634" stroke="#38bdf8" stroke-opacity="0.55" stroke-width="3"/>
+  <rect x="210" y="370" width="180" height="120" rx="10" fill="#0b2554" stroke="#60a5fa" stroke-opacity="0.4"/>
+  <circle cx="176" cy="430" r="18" fill="#0f3470" stroke="#93c5fd" stroke-opacity="0.5"/>
+  <circle cx="424" cy="430" r="18" fill="#0f3470" stroke="#93c5fd" stroke-opacity="0.5"/>
+  <text x="300" y="600" text-anchor="middle" fill="#f8fafc" font-family="system-ui, -apple-system, sans-serif" font-size="25" font-weight="800" letter-spacing="2">PLAYSTATION VITA</text>
+  <text x="300" y="638" text-anchor="middle" fill="#93c5fd" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="600" letter-spacing="3">DIGITAL EDITION • PKG</text>
+  <rect x="165" y="790" width="270" height="36" rx="6" fill="#061634" stroke="#1d4ed8"/>
+  <text x="300" y="814" text-anchor="middle" fill="#60a5fa" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="700" letter-spacing="2">VORTEX CONSOLE ARCHIVE</text>
+</svg>

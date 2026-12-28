@@ -18,29 +18,37 @@ const DEFAULT_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhY
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Content-Type', 'application/xml; charset=utf-8');
-  res.setHeader('Cache-Control', 's-maxage=3600, stale-while-revalidate=86400');
 
   const baseUrl = 'https://vortex-games-seven.vercel.app';
   const today = new Date().toISOString().split('T')[0];
 
   let gamesList: { slug: string; created_at?: string }[] = [];
+  let fetchedOk = false;
 
   try {
     const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || DEFAULT_SUPABASE_URL;
     const supabaseKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || DEFAULT_ANON_KEY;
     const supabase = createClient(supabaseUrl, supabaseKey);
 
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('games')
       .select('slug, created_at')
       .order('created_at', { ascending: false })
       .limit(1000);
 
-    if (data && data.length > 0) {
+    if (!error && data && data.length > 0) {
       gamesList = data;
+      fetchedOk = true;
     }
   } catch (err) {
     console.error('Erro ao buscar jogos para sitemap:', err);
+  }
+
+  if (fetchedOk) {
+    res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=21600, stale-while-revalidate=86400');
+    res.setHeader('CDN-Cache-Control', 'public, s-maxage=21600, stale-while-revalidate=86400');
+  } else {
+    res.setHeader('Cache-Control', 'no-store');
   }
 
   let xml = `<?xml version="1.0" encoding="UTF-8"?>

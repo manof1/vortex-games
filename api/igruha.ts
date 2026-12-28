@@ -580,12 +580,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         })
         .filter(Boolean);
 
+      res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=1800, stale-while-revalidate=86400');
+      res.setHeader('CDN-Cache-Control', 'public, s-maxage=1800, stale-while-revalidate=86400');
       return res.status(200).json({ items });
     }
 
     if (action === 'import') {
       const targetUrl = String(req.query.url || '').trim();
       const game = await fetchAndHydrateIgruhaDetail(targetUrl);
+      res.setHeader('Cache-Control', 'public, max-age=600, s-maxage=3600, stale-while-revalidate=86400');
+      res.setHeader('CDN-Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400');
       return res.status(200).json({ game });
     }
 
@@ -614,12 +618,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const html = await pRes.text();
     const { cards, totalPages } = parseCatalogHtml(html);
 
+    res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=1800, stale-while-revalidate=86400');
+    res.setHeader('CDN-Cache-Control', 'public, s-maxage=1800, stale-while-revalidate=86400');
     return res.status(200).json({
       page,
       totalPages,
       items: cards
     });
   } catch (err: any) {
+    res.setHeader('Cache-Control', 'no-store');
     return res.status(500).json({ error: err?.message || 'Erro interno no serviço Repack-Igruha.' });
   }
 }

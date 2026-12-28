@@ -731,6 +731,7 @@ export const Header: React.FC = () => {
                         setActiveThematicListId(null);
                         setIsCatalogMenuOpen(false);
                         setFilters(prev => ({ ...prev, category: 'Todos', search: '' }));
+                        window.dispatchEvent(new CustomEvent('vortex:open-release-calendar'));
                         setTimeout(() => {
                           document.getElementById('calendario-lancamentos')?.scrollIntoView({ behavior: 'smooth' });
                         }, 60);

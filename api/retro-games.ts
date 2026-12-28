@@ -244,7 +244,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const sizeBytes = best.item.size;
       const sizeLabel = sizeBytes < 1048576 ? `${Math.max(1, Math.round(sizeBytes / 1024))} KB` : `${(sizeBytes / 1048576).toFixed(1)} MB`;
 
-      res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400');
+      res.setHeader('Cache-Control', 'public, max-age=1800, s-maxage=3600, stale-while-revalidate=86400');
+      res.setHeader('CDN-Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400');
       return res.status(200).json({
         found: true,
         url: dlUrl,
@@ -340,7 +341,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         res.setHeader('Content-Length', contentLengthHeader);
       }
       res.setHeader('X-Content-Type-Options', 'nosniff');
-      res.setHeader('Cache-Control', 'public, s-maxage=86400, stale-while-revalidate=604800');
+      res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800');
+      res.setHeader('CDN-Cache-Control', 'public, s-maxage=86400, stale-while-revalidate=604800');
 
       if (req.method === 'HEAD') {
         return res.status(upstream.status === 206 ? 206 : 200).end();
